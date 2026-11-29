@@ -325,10 +325,8 @@ async def delete_donation_record(record_id: int) -> Dict[str, Any]:
         if have <= 0:
             return
         await itemDB.changeItemAmount(userId, title_name, -have)
-        user = await baseDB.getKusaUser(userId)
-        if user and user.title == title_name:
-            user.title = None
-            await user.save()
+        # 条件更新仅清空当前使用的称号，避免整行回写覆盖并发写入的其它字段
+        await KusaBase.filter(user_id=userId, title=title_name).update(title=None)
         revoked_titles.append(title_name)
 
     # 投喂者：从≥20降到<20时回收

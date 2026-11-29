@@ -41,8 +41,9 @@ async def createKusaUser(userId):
         from .kusa_item import changeItemAmount
         await changeItemAmount(userId, "草地", 1)
     else:
-        kusaBase.lastUseTime = get_now()
-        await kusaBase.save()
+        # 仅更新最近使用时间：整行 save() 会把注册时读到的旧快照写回，
+        # 并发场景下会覆盖同一事件里刚改好的 name / title
+        await KusaBase.filter(user_id=userId).update(lastUseTime=get_now())
 
 
 async def getNameListByKusaUserId(userIdList):
@@ -65,25 +66,15 @@ async def getAllKusaUser():
 
 
 async def changeKusaUserName(userId, newName):
-    """修改用户名称"""
-    user = await getKusaUser(userId)
-    if user:
-        user.name = newName
-        await user.save()
-        return True
-    else:
-        return False
+    """修改用户名称（仅更新 name 列，避免整行回写覆盖并发写入）"""
+    affected = await KusaBase.filter(user_id=userId).update(name=newName)
+    return affected > 0
 
 
 async def changeKusaUserTitle(userId, newTitle):
-    """修改用户称号"""
-    user = await getKusaUser(userId)
-    if user:
-        user.title = newTitle
-        await user.save()
-        return True
-    else:
-        return False
+    """修改用户称号（仅更新 title 列，避免整行回写覆盖并发写入）"""
+    affected = await KusaBase.filter(user_id=userId).update(title=newTitle)
+    return affected > 0
 
 
 async def changeKusa(userId, changeAmount):
