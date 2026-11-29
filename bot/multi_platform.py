@@ -7,7 +7,7 @@
 import asyncio
 import os
 from dataclasses import dataclass
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from nonebot.adapters import Bot, Event, Message
 from nonebot.adapters.onebot.v11 import Event as OneBotV11Event
@@ -204,6 +204,40 @@ def _get_current_bot() -> Tuple[Optional[str], Optional[Bot]]:
 def get_current_platform() -> Optional[str]:
     """当前连接端平台：'onebot' / 'qqbot' / None（事件无关）"""
     return _get_current_bot()[0]
+
+
+# 主群成员在群内的 member_openid（官机 at 必须用群内 openid）
+_main_group_members: Dict[int, str] = {}
+
+
+def remember_main_group_member(user_id: int, member_openid: Optional[str]) -> None:
+    """记录在主群出现过的用户及其群内 openid，进程内缓存，重启失效"""
+    if member_openid:
+        _main_group_members[user_id] = member_openid
+
+
+def get_main_group_member_openid(user_id: int) -> Optional[str]:
+    return _main_group_members.get(user_id)
+
+
+async def push_main_group_at(user_id: int, message: str) -> bool:
+    """在生草主群 @ 指定用户发送一条消息，成功返回 True
+
+    官机用 markdown 真 at；未记录该用户的群内 openid 或缺少主群配置时
+    不发送并返回 False，避免 at 不在群内的人渲染成空白。
+    """
+    from core.config import plugin_config
+
+    group_id = plugin_config.get('group', {}).get('main')
+    openid = _main_group_members.get(user_id)
+    if not group_id or not openid or not message:
+        return False
+    # 转义星号，避免 *♡* 这类文案被 markdown 解析成斜体
+    escaped = message.replace('*', r'\*')
+    markdown = QQMessageSegment.markdown(f'<qqbot-at-user id="{openid}" /> {escaped}')
+    if (await push_group(group_id, markdown)).ok:
+        return True
+    return (await push_group(group_id, message)).ok
 
 
 async def _qq_at_tag(qq: str) -> Optional[str]:

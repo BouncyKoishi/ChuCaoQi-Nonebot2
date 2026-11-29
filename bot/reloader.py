@@ -12,10 +12,11 @@ from nonebot.adapters import Event
 from nonebot.permission import Permission
 from nonebot.rule import Rule
 
-from platform_context import get_platform_type, get_platform_user_id
+from platform_context import get_platform_type, get_platform_user_id, PlatformContext
 
 import core.db.user as user_db
 import core.db.kusa_system as kusa_db
+from core.config import plugin_config
 
 _registered_kusa_events: set[int] = set()
 _registered_db_events: set[int] = set()
@@ -59,6 +60,18 @@ async def _register_unified_user(event: Event) -> bool:
     return True
 
 
+def _remember_main_group_member(event: Event, user_id: int):
+    """记录官机主群内用户的 member_openid，供结算、转账等跨会话 at 使用"""
+    if get_platform_type(event) != 'qqbot':
+        return
+    ctx = PlatformContext(event)
+    main_group = plugin_config.get('group', {}).get('main')
+    if not ctx.is_group or not main_group or str(ctx.group_key) != str(main_group):
+        return
+    from multi_platform import remember_main_group_member
+    remember_main_group_member(user_id, ctx.platform_member_id)
+
+
 async def _register_kusa_user(event: Event) -> bool:
     event_id = id(event)
 
@@ -75,6 +88,7 @@ async def _register_kusa_user(event: Event) -> bool:
         unified_user = await user_db.getUnifiedUserByPlatform(platform, platform_id)
         if unified_user:
             await kusa_db.createKusaUser(unified_user.id)
+            _remember_main_group_member(event, unified_user.id)
 
     return True
 
