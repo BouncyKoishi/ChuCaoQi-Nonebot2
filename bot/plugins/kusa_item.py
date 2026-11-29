@@ -21,7 +21,7 @@ from kusa_base import send_private_msg
 import core.db.kusa_system as base_db
 import core.db.kusa_item as item_db
 from core.services import ItemService
-from multi_platform import send_finish, send_reply
+from multi_platform import send_finish, send_reply, get_current_platform, push_main_group_at
 from platform_context import get_context, PlatformContext, Ctx
 
 
@@ -381,7 +381,6 @@ async def handle_transfer(ctx: Ctx, args: Message = CommandArg()):
     - 当qq和id同时传入时，以id为准
     """
     user_id = await ctx.get_user_id(auto_create=True)
-    real_qq = await ctx.get_real_qq()
     arg_text = args.extract_plain_text().strip()
     
     get_name_success, item_name, transfer_amount = get_item_name_and_amount(arg_text)
@@ -426,13 +425,24 @@ async def handle_transfer(ctx: Ctx, args: Message = CommandArg()):
             await send_finish(transfer_cmd, f'转让失败：{result.get("message", "未知错误")}')
         return
     
+    # 私聊通知；官机私聊对普通用户不可用，改在主群 @ 受让方
+    has_send_private = False
+    if await base_db.getFlagValue(receiver_user.id, '收到转让时提示'):
+        sender = await base_db.getKusaUser(user_id)
+        sender_name = sender.name if sender and sender.name else ctx.nickname
+        real_qq = await ctx.get_real_qq()
+        notice = f'{sender_name}({real_qq or user_id})转让了{transfer_amount}个{item_name}给你！'
+        if get_current_platform() == 'qqbot':
+            has_send_private = await push_main_group_at(receiver_user.id, notice)
+        else:
+            has_send_private = await send_private_msg(receiver_user.id, notice)
+
     # 显示转让对象（优先显示QQ，如果没有则显示ID）
     target_display = receiver_qq if receiver_qq else str(receiver_id)
-    await send_finish(transfer_cmd, f'转让成功！转让了{transfer_amount}个{item_name}给{target_display}。')
-    
-    # 私聊通知
-    if await base_db.getFlagValue(receiver_user.id, '物品转让提示'):
-        await send_private_msg(receiver_user.id, f'{ctx.nickname}({real_qq})转让了{transfer_amount}个{item_name}给你！')
+    status_msg = f'转让成功！转让了{transfer_amount}个{item_name}给{target_display}。'
+    if not has_send_private:
+        status_msg += '(未通知被转让者)'
+    await send_finish(transfer_cmd, status_msg)
 
 
 enable_cmd = on_command("启用", aliases={"道具启用"}, priority=5, block=True)

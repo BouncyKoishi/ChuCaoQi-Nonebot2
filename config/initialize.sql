@@ -126,9 +126,6 @@ INSERT INTO "kusaitemlist" VALUES ('神灵祈愿', '拥有并启用后，允许�
 -- Records of flag (global flags only)
 -- ----------------------------
 INSERT INTO "flag" ("name", "value", "forAll") VALUES ('生草预估详情展示', 1, 1);
-INSERT INTO "flag" ("name", "value", "forAll") VALUES ('发送承载力回满信息', 0, 1);
 INSERT INTO "flag" ("name", "value", "forAll") VALUES ('除草后自动生草', 0, 1);
-INSERT INTO "flag" ("name", "value", "forAll") VALUES ('过载结束提示', 0, 1);
-INSERT INTO "flag" ("name", "value", "forAll") VALUES ('G市重置提示', 0, 1);
-INSERT INTO "flag" ("name", "value", "forAll") VALUES ('物品转让提示', 0, 1);
-INSERT INTO "flag" ("name", "value", "forAll") VALUES ('生草完毕私聊提示', 0, 1);
+INSERT INTO "flag" ("name", "value", "forAll") VALUES ('收到转让时提示', 1, 1);
+INSERT INTO "flag" ("name", "value", "forAll") VALUES ('生草结果提示', 0, 1);

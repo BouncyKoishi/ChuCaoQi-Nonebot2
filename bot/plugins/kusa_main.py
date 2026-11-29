@@ -24,7 +24,7 @@ from core.db.models import KusaBase
 from utils import convertNumStrToInt, parse_transfer_target_args
 from kusa_base import plugin_config, send_private_msg, send_group_msg
 from core.services import WarehouseService
-from multi_platform import send_finish
+from multi_platform import send_finish, get_current_platform, push_main_group_at
 from platform_context import Ctx
 from . import scheduler
 
@@ -505,10 +505,18 @@ async def handle_transfer_kusa(ctx: Ctx, args: Message = CommandArg()):
             await send_finish(transfer_kusa_cmd, '转让失败')
         return
 
+    sender = await base_db.getKusaUser(user_id)
+    sender_name = sender.name if sender and sender.name else ctx.nickname
     user_qq = await user_db.getRealQQByUserId(user_id)
-    announce = f'{ctx.nickname}({user_qq or user_id})转让了{transfer_kusa}个草给你！'
-    has_send_private = await send_private_msg(target_user.id, announce) if transfer_kusa >= 10000 else False
-    status_msg = '转让成功！' if has_send_private else '转让成功！(未私聊通知被转让者)'
+    announce = f'{sender_name}({user_qq or user_id})转让了{transfer_kusa}个草给你！'
+    has_send_private = False
+    if transfer_kusa >= 10000 and await base_db.getFlagValue(target_user.id, '收到转让时提示'):
+        # 官机私聊对普通用户不可用，改在主群 @ 受让方
+        if get_current_platform() == 'qqbot':
+            has_send_private = await push_main_group_at(target_user.id, announce)
+        else:
+            has_send_private = await send_private_msg(target_user.id, announce)
+    status_msg = '转让成功！' if has_send_private else '转让成功！(未通知被转让者)'
 
     await send_finish(transfer_kusa_cmd, status_msg)
 

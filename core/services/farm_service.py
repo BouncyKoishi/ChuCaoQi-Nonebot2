@@ -969,7 +969,7 @@ class FarmService:
 
         await fieldDB.kusaStopGrowing(field, False)
 
-        if await baseDB.getFlagValue(field.user_id, '生草完毕私聊提示'):
+        if await baseDB.getFlagValue(field.user_id, '生草结果提示'):
             actions.append({
                 'action': 'private', 'userId': field.user_id, 'tag': 'harvest',
                 'message': output_msg
