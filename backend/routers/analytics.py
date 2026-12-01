@@ -6,7 +6,7 @@ import re
 import sys
 import os
 
-from core.db.models import PageView
+import core.db.page_view as pageViewDB
 
 router = APIRouter()
 
@@ -31,7 +31,7 @@ async def record_pageview(request: Request):
         return {"success": True}
 
     try:
-        await PageView.create(
+        await pageViewDB.createPageView(
             userId=user_id,
             path=path[:128],
             pageName=page_name[:64] if page_name else None,
@@ -50,7 +50,7 @@ async def get_stats(request: Request, days: int = Query(30, description="统计�
     now = datetime.now(TZ_SHANGHAI)
     start_date = (now - timedelta(days=days)).astimezone(timezone.utc)
 
-    records = await PageView.filter(createdAt__gte=start_date)
+    records = await pageViewDB.getPageViewsSince(start_date)
 
     total_pv = len(records)
     unique_users = set()

@@ -7,7 +7,6 @@ import sys
 import os
 
 import core.db.kusa_system as baseDB
-from core.db.models import UnifiedUser, KusaBase
 from middleware.session_auth import get_user_id, get_unified_user
 
 router = APIRouter()
@@ -53,9 +52,7 @@ async def update_user_name(request: Request):
     if not name:
         return {"success": False, "error": "名字不能为空"}
     
-    # 仅更新 name 列，避免整行回写覆盖并发写入（如结算的草数量）
-    affected = await KusaBase.filter(user_id=userId).update(name=name)
-    if not affected:
+    if not await baseDB.changeKusaUserName(userId, name):
         return {"success": False, "error": "用户不存在"}
 
     return {"success": True, "message": "名字更新成功", "name": name}

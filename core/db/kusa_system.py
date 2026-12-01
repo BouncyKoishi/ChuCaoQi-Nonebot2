@@ -77,6 +77,12 @@ async def changeKusaUserTitle(userId, newTitle):
     return affected > 0
 
 
+async def setKusaUserVipLevel(userId, vipLevel):
+    """设置用户VIP等级（仅更新 vipLevel 列）"""
+    affected = await KusaBase.filter(user_id=userId).update(vipLevel=vipLevel)
+    return affected > 0
+
+
 async def changeKusa(userId, changeAmount):
     """修改用户草数量（原子操作）"""
     affected = await KusaBase.filter(user_id=userId).update(kusa=F('kusa') + changeAmount)

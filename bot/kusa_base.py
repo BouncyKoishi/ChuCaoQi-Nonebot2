@@ -35,17 +35,17 @@ async def send_group_msg(group_id: Union[int, str], message: Union[str, object],
 
 async def _resolve_unified_user(identifier: Union[int, str]):
     """按 UnifiedUser.id 解析用户，兼容旧调用方传入的 realQQ"""
-    from core.db.models import UnifiedUser
+    from core.db import user as userDB
 
     try:
         num = int(identifier)
     except (TypeError, ValueError):
         return None
 
-    user = await UnifiedUser.filter(id=num).first()
+    user = await userDB.getUnifiedUser(num)
     if user:
         return user
-    return await UnifiedUser.filter(realQQ=str(num)).first()
+    return await userDB.getUnifiedUserByRealQQ(str(num))
 
 
 async def send_private_msg(user_id: Union[int, str], message: Union[str, object], 
@@ -106,13 +106,13 @@ async def send_log(message: str) -> bool:
 
 
 async def is_super_admin(userId: int) -> bool:
-    from core.db.models import UnifiedUser
-    unified_user = await UnifiedUser.filter(id=userId).first()
+    from core.db import user as userDB
+    unified_user = await userDB.getUnifiedUser(userId)
     return unified_user is not None and unified_user.isSuperAdmin
 
 
 async def parse_user_identifier(identifier: Union[int, str]) -> int:
-    from core.db.models import UnifiedUser
+    from core.db import user as userDB
     
     try:
         num = int(identifier)
@@ -120,14 +120,14 @@ async def parse_user_identifier(identifier: Union[int, str]) -> int:
         return None
     
     if num < 1000000:
-        user = await UnifiedUser.filter(id=num).first()
+        user = await userDB.getUnifiedUser(num)
         if user:
             return user.id
-        user = await UnifiedUser.filter(realQQ=str(num)).first()
+        user = await userDB.getUnifiedUserByRealQQ(str(num))
         if user:
             return user.id
     else:
-        user = await UnifiedUser.filter(realQQ=str(num)).first()
+        user = await userDB.getUnifiedUserByRealQQ(str(num))
         if user:
             return user.id
     

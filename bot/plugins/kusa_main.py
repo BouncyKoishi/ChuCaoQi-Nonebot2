@@ -20,7 +20,6 @@ import core.db.kusa_system as base_db
 import core.db.kusa_item as item_db
 import core.db.kusa_field as field_db
 import core.db.user as user_db
-from core.db.models import KusaBase
 from utils import convertNumStrToInt, parse_transfer_target_args
 from kusa_base import plugin_config, send_private_msg, send_group_msg
 from core.services import WarehouseService
@@ -680,7 +679,7 @@ async def handle_vip_upgrade(ctx: Ctx):
     cost_kusa = 50 * (10 ** new_level)
 
     if await base_db.deductKusa(user_id, cost_kusa):
-        await KusaBase.filter(user_id=user_id).update(vipLevel=new_level)
+        await base_db.setKusaUserVipLevel(user_id, new_level)
         await base_db.setTradeRecord(
             userId=user_id,
             tradeType='信息员升级',
@@ -715,7 +714,7 @@ async def handle_vip_upgrade_2(ctx: Ctx):
     cost_adv_point = 10 ** (new_level - 4)
 
     if await base_db.deductKusa(user_id, cost_adv_point, type='advKusa'):
-        await KusaBase.filter(user_id=user_id).update(vipLevel=new_level)
+        await base_db.setKusaUserVipLevel(user_id, new_level)
         await base_db.setTradeRecord(
             userId=user_id,
             tradeType='进阶信息员升级',

@@ -16,7 +16,7 @@ def get_utc_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 import core.db.kusa_system as baseDB
-from core.db.models import UnifiedUser
+import core.db.user as userDB
 from common import ALLOW_LEGACY_LOGIN
 
 router = APIRouter()
@@ -29,20 +29,17 @@ def generate_session_token() -> str:
     return 'sess_' + ''.join(secrets.choice(alphabet) for _ in range(32))
 
 
-async def create_session_token(unified_user: UnifiedUser) -> str:
+async def create_session_token(unified_user) -> str:
     token = generate_session_token()
     expires_at = get_utc_now() + timedelta(days=SESSION_TOKEN_EXPIRE_DAYS)
-    unified_user.sessionToken = token
-    unified_user.sessionTokenExpiresAt = expires_at
-    # 仅更新会话字段，避免整行回写覆盖并发写入的身份/token 字段
-    await unified_user.save(update_fields=['sessionToken', 'sessionTokenExpiresAt', 'updatedAt'])
+    await userDB.updateUnifiedUserSessionToken(unified_user, token, expires_at)
     return token
 
 
 async def verify_session_token(token: str):
     if not token:
         return None
-    unified_user = await UnifiedUser.filter(sessionToken=token).first()
+    unified_user = await userDB.getUnifiedUserBySessionToken(token)
     if not unified_user:
         return None
     expires_at = unified_user.sessionTokenExpiresAt
@@ -50,12 +47,8 @@ async def verify_session_token(token: str):
         if expires_at.tzinfo is not None:
             expires_at = expires_at.replace(tzinfo=None)
         if expires_at < get_utc_now():
-            # 条件更新：仅当仍是该 token 时清除，避免覆盖并发登录签发的新 token
-            await UnifiedUser.filter(id=unified_user.id, sessionToken=token).update(
-                sessionToken=None,
-                sessionTokenExpiresAt=None,
-                updatedAt=datetime.now(timezone.utc),
-            )
+            # 仅当仍是该 token 时清除，避免覆盖并发登录签发的新 token
+            await userDB.clearUnifiedUserSessionToken(token)
             return None
     return unified_user
 
@@ -73,7 +66,7 @@ async def login(request: Request):
     
     qq_int = int(qq)
     
-    unified_user = await UnifiedUser.filter(realQQ=qq_int).first()
+    unified_user = await userDB.getUnifiedUserByRealQQ(str(qq_int))
     
     if not unified_user:
         return {"success": False, "error": "用户不存在，请先在Bot中使用过"}
@@ -154,11 +147,7 @@ async def logout(request: Request):
     session_token = body.get('sessionToken')
     
     if session_token:
-        # 条件更新：仅清除该 token 对应的会话
-        await UnifiedUser.filter(sessionToken=session_token).update(
-            sessionToken=None,
-            sessionTokenExpiresAt=None,
-            updatedAt=datetime.now(timezone.utc),
-        )
+        # 仅清除该 token 对应的会话
+        await userDB.clearUnifiedUserSessionToken(session_token)
     
     return {"success": True}

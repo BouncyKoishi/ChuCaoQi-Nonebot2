@@ -6,11 +6,10 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from datetime import datetime, timezone
-from typing import Optional
 import sys
 import os
 
-from core.db.models import UnifiedUser
+from core.db import user as userDB
 
 
 def get_utc_now():
@@ -25,7 +24,7 @@ class SessionAuthMiddleware(BaseHTTPMiddleware):
         request.state.unifiedUser = None
         
         if session_token:
-            unified_user = await UnifiedUser.filter(sessionToken=session_token).first()
+            unified_user = await userDB.getUnifiedUserBySessionToken(session_token)
             
             if unified_user:
                 expires_at = unified_user.sessionTokenExpiresAt
@@ -36,12 +35,8 @@ class SessionAuthMiddleware(BaseHTTPMiddleware):
                         request.state.userId = unified_user.id
                         request.state.unifiedUser = unified_user
                     else:
-                        # 条件更新：仅当仍是该 token 时清除，避免覆盖并发写入
-                        await UnifiedUser.filter(id=unified_user.id, sessionToken=session_token).update(
-                            sessionToken=None,
-                            sessionTokenExpiresAt=None,
-                            updatedAt=datetime.now(timezone.utc),
-                        )
+                        # 仅当仍是该 token 时清除，避免覆盖并发写入
+                        await userDB.clearUnifiedUserSessionToken(session_token)
         
         response = await call_next(request)
         return response
@@ -52,6 +47,6 @@ def get_user_id(request: Request) -> Optional[int]:
     return getattr(request.state, 'userId', None)
 
 
-def get_unified_user(request: Request) -> Optional[UnifiedUser]:
+def get_unified_user(request: Request):
     """从请求状态获取统一用户对象"""
     return getattr(request.state, 'unifiedUser', None)

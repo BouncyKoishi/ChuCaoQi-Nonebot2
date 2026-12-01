@@ -12,7 +12,7 @@ from typing import Dict, Any, List
 import core.db.kusa_system as baseDB
 import core.db.kusa_item as itemDB
 import core.db.user as user_db
-from core.db.models import UnifiedUser, KusaBase
+from core.db.models import UnifiedUser
 
 
 class WarehouseService:
@@ -419,7 +419,7 @@ class WarehouseService:
         if not await baseDB.deductKusa(userId, costKusa):
             return {'success': False, 'error': f'草不足，需要{costKusa}草'}
 
-        await KusaBase.filter(user_id=userId).update(vipLevel=newLevel)
+        await baseDB.setKusaUserVipLevel(userId, newLevel)
         
         await baseDB.setTradeRecord(
             userId=userId,
@@ -457,7 +457,7 @@ class WarehouseService:
         if not await baseDB.deductKusa(userId, costAdvPoint, type='advKusa'):
             return {'success': False, 'error': f'草之精华不足，需要{costAdvPoint}草之精华'}
 
-        await KusaBase.filter(user_id=userId).update(vipLevel=newLevel)
+        await baseDB.setKusaUserVipLevel(userId, newLevel)
         
         await baseDB.setTradeRecord(
             userId=userId,

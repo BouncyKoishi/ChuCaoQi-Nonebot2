@@ -31,6 +31,32 @@ async def getUnifiedUserByWebToken(token: str) -> Optional[UnifiedUser]:
     return await UnifiedUser.filter(webToken=token).first()
 
 
+async def getUnifiedUserBySessionToken(token: str) -> Optional[UnifiedUser]:
+    """通过sessionToken获取UnifiedUser"""
+    return await UnifiedUser.filter(sessionToken=token).first()
+
+
+async def updateUnifiedUserSessionToken(
+    user: UnifiedUser, token: str, expires_at: datetime.datetime
+) -> None:
+    """写入Web会话token（仅更新会话列）"""
+    user.sessionToken = token
+    user.sessionTokenExpiresAt = expires_at
+    await user.save(update_fields=['sessionToken', 'sessionTokenExpiresAt', 'updatedAt'])
+
+
+async def clearUnifiedUserSessionToken(token: str) -> int:
+    """清除指定sessionToken对应的会话，返回影响行数
+
+    按 token 条件更新：若会话已被并发登录替换，则不会误清新会话。
+    """
+    return await UnifiedUser.filter(sessionToken=token).update(
+        sessionToken=None,
+        sessionTokenExpiresAt=None,
+        updatedAt=datetime.datetime.now(datetime.timezone.utc),
+    )
+
+
 async def getUnifiedUsersByIds(userIds: List[int]) -> List[UnifiedUser]:
     """批量通过ID列表获取UnifiedUser"""
     if not userIds:
