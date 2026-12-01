@@ -34,7 +34,8 @@ async def create_session_token(unified_user: UnifiedUser) -> str:
     expires_at = get_utc_now() + timedelta(days=SESSION_TOKEN_EXPIRE_DAYS)
     unified_user.sessionToken = token
     unified_user.sessionTokenExpiresAt = expires_at
-    await unified_user.save()
+    # 仅更新会话字段，避免整行回写覆盖并发写入的身份/token 字段
+    await unified_user.save(update_fields=['sessionToken', 'sessionTokenExpiresAt', 'updatedAt'])
     return token
 
 
@@ -49,9 +50,12 @@ async def verify_session_token(token: str):
         if expires_at.tzinfo is not None:
             expires_at = expires_at.replace(tzinfo=None)
         if expires_at < get_utc_now():
-            unified_user.sessionToken = None
-            unified_user.sessionTokenExpiresAt = None
-            await unified_user.save()
+            # 条件更新：仅当仍是该 token 时清除，避免覆盖并发登录签发的新 token
+            await UnifiedUser.filter(id=unified_user.id, sessionToken=token).update(
+                sessionToken=None,
+                sessionTokenExpiresAt=None,
+                updatedAt=datetime.now(timezone.utc),
+            )
             return None
     return unified_user
 
@@ -150,10 +154,11 @@ async def logout(request: Request):
     session_token = body.get('sessionToken')
     
     if session_token:
-        unified_user = await UnifiedUser.filter(sessionToken=session_token).first()
-        if unified_user:
-            unified_user.sessionToken = None
-            unified_user.sessionTokenExpiresAt = None
-            await unified_user.save()
+        # 条件更新：仅清除该 token 对应的会话
+        await UnifiedUser.filter(sessionToken=session_token).update(
+            sessionToken=None,
+            sessionTokenExpiresAt=None,
+            updatedAt=datetime.now(timezone.utc),
+        )
     
     return {"success": True}

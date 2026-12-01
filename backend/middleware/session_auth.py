@@ -36,9 +36,12 @@ class SessionAuthMiddleware(BaseHTTPMiddleware):
                         request.state.userId = unified_user.id
                         request.state.unifiedUser = unified_user
                     else:
-                        unified_user.sessionToken = None
-                        unified_user.sessionTokenExpiresAt = None
-                        await unified_user.save()
+                        # 条件更新：仅当仍是该 token 时清除，避免覆盖并发写入
+                        await UnifiedUser.filter(id=unified_user.id, sessionToken=session_token).update(
+                            sessionToken=None,
+                            sessionTokenExpiresAt=None,
+                            updatedAt=datetime.now(timezone.utc),
+                        )
         
         response = await call_next(request)
         return response

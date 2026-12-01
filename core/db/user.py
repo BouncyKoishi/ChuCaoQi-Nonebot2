@@ -88,36 +88,43 @@ async def createUnifiedUserForQQBot(openid: str) -> UnifiedUser:
 
 # ===== 更新类函数 =====
 
-async def saveUnifiedUser(user: UnifiedUser) -> None:
-    """保存UnifiedUser的更改"""
-    await user.save()
+async def saveUnifiedUser(user: UnifiedUser, fields: Optional[List[str]] = None) -> None:
+    """保存UnifiedUser的更改
+
+    fields 指定时仅更新这些列（避免整行回写覆盖并发写入的其它字段）。
+    """
+    if fields:
+        await user.save(update_fields=[*fields, 'updatedAt'])
+    else:
+        await user.save()
 
 
 async def updateUnifiedUserWebToken(user: UnifiedUser, token: Optional[str]) -> None:
     """
     更新用户的webToken
-    
+
     Args:
         user: UnifiedUser对象
         token: webToken，为None时表示清除token
     """
     user.webToken = token
     if token:
-        user.webTokenCreatedAt = datetime.datetime.now()
+        # 使用带时区的当前时间（项目 use_tz=True，避免写入 naive 时间）
+        user.webTokenCreatedAt = datetime.datetime.now().astimezone()
     else:
         user.webTokenCreatedAt = None
-    await user.save()
+    await user.save(update_fields=['webToken', 'webTokenCreatedAt', 'updatedAt'])
 
 
 async def bindPlatformIdentity(user: UnifiedUser, platform: str, platform_id: str) -> bool:
     """
     绑定平台身份
-    
+
     Args:
         user: UnifiedUser对象
         platform: 平台类型，"onebot" 或 "qqbot"
         platform_id: 平台用户ID
-        
+
     Returns:
         bool: 绑定成功返回True，失败返回False
     """
@@ -125,14 +132,15 @@ async def bindPlatformIdentity(user: UnifiedUser, platform: str, platform_id: st
         if user.realQQ and user.realQQ != platform_id:
             return False
         user.realQQ = platform_id
+        await user.save(update_fields=['realQQ', 'updatedAt'])
     elif platform == "qqbot":
         if user.qqbotOpenid and user.qqbotOpenid != platform_id:
             return False
         user.qqbotOpenid = platform_id
+        await user.save(update_fields=['qqbotOpenid', 'updatedAt'])
     else:
         return False
-    
-    await user.save()
+
     return True
 
 
@@ -210,14 +218,14 @@ async def setUnifiedUserIdentityField(user: UnifiedUser, field: str, value: str)
     if field not in IDENTITY_FIELDS:
         raise ValueError(f'非法身份字段: {field}')
     setattr(user, field, str(value))
-    await user.save()
+    await user.save(update_fields=[field, 'updatedAt'])
 
 
 async def clearUnifiedUserIdentityField(user: UnifiedUser, field: str) -> None:
     if field not in IDENTITY_FIELDS:
         raise ValueError(f'非法身份字段: {field}')
     setattr(user, field, None)
-    await user.save()
+    await user.save(update_fields=[field, 'updatedAt'])
 
 
 # ===== GroupMapping 相关函数 =====

@@ -532,7 +532,8 @@ async def update_account_marks(userId: int, related_user_id: Optional[int], is_r
         unified_user.relatedUserId = None
 
     unified_user.isRobot = is_robot
-    await unified_user.save()
+    # 仅更新后台标记字段，避免整行回写覆盖并发写入的身份/会话字段
+    await unified_user.save(update_fields=['isRobot', 'relatedUserId', 'updatedAt'])
 
     return {
         'success': True,

@@ -239,13 +239,17 @@ async def _merge_users_core(
     # 先释放源账号的唯一身份值，避免与目标账号写入时唯一约束冲突
     source_user.realQQ = None
     source_user.qqbotOpenid = None
-    await user_db.saveUnifiedUser(source_user)
+    await user_db.saveUnifiedUser(source_user, ['realQQ', 'qqbotOpenid'])
 
+    target_fields = []
     if source_qq and not target_user.realQQ:
         target_user.realQQ = source_qq
+        target_fields.append('realQQ')
     if source_openid and not target_user.qqbotOpenid:
         target_user.qqbotOpenid = source_openid
-    await user_db.saveUnifiedUser(target_user)
+        target_fields.append('qqbotOpenid')
+    if target_fields:
+        await user_db.saveUnifiedUser(target_user, target_fields)
 
     await _migrate_source_ownership(source_id, target_id)
 
@@ -365,7 +369,7 @@ async def _apply_bind_request(request) -> dict:
         if target_user and target_user.id != source.id:
             return {'success': False, 'error': '目标 QQ 已被其他账号使用'}
         source.realQQ = target_qq
-        await user_db.saveUnifiedUser(source)
+        await user_db.saveUnifiedUser(source, ['realQQ'])
         from core.db import kusa_system
         await kusa_system.createKusaUser(source.id)
         return {'success': True, 'userId': source.id, 'bindType': bind_type}
@@ -394,7 +398,7 @@ async def _apply_bind_request(request) -> dict:
         if target_user and target_user.id != source.id:
             return {'success': False, 'error': '目标 QQ 已被其他账号使用'}
         source.realQQ = target_qq
-        await user_db.saveUnifiedUser(source)
+        await user_db.saveUnifiedUser(source, ['realQQ'])
         return {'success': True, 'userId': source.id, 'bindType': bind_type}
 
     return {'success': False, 'error': '未知的绑定类型'}
