@@ -3,8 +3,6 @@ G市相关路由
 """
 
 from fastapi import APIRouter, Request
-import sys
-import os
 
 from core.services import GMarketService
 

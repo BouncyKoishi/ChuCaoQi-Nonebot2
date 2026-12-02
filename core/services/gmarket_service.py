@@ -4,13 +4,10 @@ G市服务模块
 包含所有与G市交易相关的业务逻辑
 """
 
-import sys
-import os
 import math
 import random
-from typing import Dict, Any, Tuple, List, Optional
+from typing import Dict, Any, Optional
 from datetime import datetime
-from collections import Counter
 
 
 import core.db.kusa_system as baseDB
@@ -39,16 +36,6 @@ class GMarketService:
     def area_translate_value(area_name: str) -> str:
         """校区名称转G值字段"""
         return GMarketService.AREA_MAP.get(area_name, (None, None))[1]
-
-    @staticmethod
-    def area_translate_item(area_name: str) -> str:
-        """校区名称转物品名"""
-        return GMarketService.AREA_MAP.get(area_name, (None, None))[0]
-
-    @staticmethod
-    def area_start_value(area_name: str) -> float:
-        """获取校区起始G值"""
-        return GMarketService.START_VALUE_MAP.get(area_name, 0)
 
     @staticmethod
     async def get_status(userId: Optional[int] = None) -> Dict[str, Any]:
@@ -592,45 +579,6 @@ class GMarketService:
         return f'{campus_name}校区：{current_value:.3f}({p_change_sign}{percentage_change:.2f}%)\n'
 
     @staticmethod
-    async def process_g_creator(userId: int) -> Optional[Dict[str, Any]]:
-        """
-        处理扭秤装置创造G
-
-        Returns:
-            {'school': '东', 'amount': 100} 或 None
-        """
-        g_creator_amount = await itemDB.getItemAmount(userId, '扭秤装置')
-        if g_creator_amount <= 0:
-            return None
-
-        g_creator_stable = await itemDB.getItemAmount(userId, '扭秤稳定理论')
-
-        school_name = random.choice(['东', '南', '北', '珠', '深'])
-        single_creator_g = 50 + random.SystemRandom().random() * 450
-        create_g_amount = int(g_creator_amount * single_creator_g)
-
-        if g_creator_stable > 0:
-            create_g_amount *= (GMarketService.area_start_value('深') / GMarketService.area_start_value(school_name))
-            create_g_amount = int(create_g_amount)
-
-        g_type = GMarketService.area_translate_item(school_name)
-        await itemDB.changeItemAmount(userId, g_type, create_g_amount)
-
-        return {
-            'school': school_name,
-            'amount': create_g_amount,
-            'type': g_type
-        }
-
-    @staticmethod
-    def get_new_g(old_g: float, change_range: float) -> float:
-        """获取新的G值"""
-        from core.utils import rd3
-        rank = change_range * (random.SystemRandom().random() - 0.498)
-        new_g = rd3(old_g * (1 + rank))
-        return new_g
-
-    @staticmethod
     def reset_date_check() -> bool:
         """检查是否是重置日期"""
         reset_date = datetime(2024, 11, 1)
@@ -685,7 +633,7 @@ class GMarketService:
         
         new_values = {}
         for key, old_value in current_values.items():
-            rank = change_ranges[key] * (random.SystemRandom().random() - 0.498)
+            rank = change_ranges[key] * (random.SystemRandom().random() - 0.497)
             new_values[key] = rd3(old_value * (1 + rank))
         
         return new_values

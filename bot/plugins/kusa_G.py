@@ -7,7 +7,6 @@ import io
 import re
 import os
 import codecs
-import random
 from typing import Optional, Dict
 from datetime import datetime
 from collections import Counter
@@ -26,8 +25,6 @@ from platform_context import Ctx
 import matplotlib
 matplotlib.use('Agg')
 from matplotlib import pyplot as plt
-
-systemRandom = random.SystemRandom()
 
 # 本周期G线图缓存（G值由 scheduler 进程更新，按 (cycle, turn) 版本号失效）
 g_pic_cache: Dict[str, Optional[bytes]] = {
@@ -218,7 +215,7 @@ async def create_last_g_pic():
     g_values_col_map = get_g_values_col_map(g_values_list)
 
     for school in '东南北珠深':
-        g_type = area_translate_value(school)
+        g_type = GMarketService.area_translate_value(school)
         last_g_pic_cache[school] = create_g_pic_single(g_values_col_map[g_type])
 
     last_g_pic_cache['all'] = create_g_pic_all(g_values_col_map)
@@ -387,7 +384,7 @@ async def create_g_pic(school: str = 'all') -> bytes:
         g_values_col_map = get_g_values_col_map(g_values_list)
 
         for s in '东南北珠深':
-            g_pic_cache[s] = create_g_pic_single(g_values_col_map[area_translate_value(s)])
+            g_pic_cache[s] = create_g_pic_single(g_values_col_map[GMarketService.area_translate_value(s)])
         g_pic_cache['all'] = create_g_pic_all(g_values_col_map)
         g_pic_cache_version = version
 
@@ -422,12 +419,6 @@ def create_g_pic_all(g_values_col_map):
 
 # ==================== 定时任务 ====================
 # G值波动与G周期重置由 scheduler/jobs/gmarket.py 执行
-
-
-def area_translate_value(area_name):
-    """校区名称转G值字段"""
-    value_map = {'东': 'eastValue', '南': 'southValue', '北': 'northValue', '珠': 'zhuhaiValue', '深': 'shenzhenValue'}
-    return value_map[area_name]
 
 
 # 注册交易记录翻页处理器
