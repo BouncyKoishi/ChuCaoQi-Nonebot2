@@ -18,6 +18,7 @@ import core.db.user as user_db
 import core.db.chat as chatDB
 from core.db.models import UnifiedUser, KusaBase, KusaItemList, KusaItemStorage
 from tortoise.expressions import Q
+from tortoise.transactions import in_transaction
 from core.services import WarehouseService
 from core.services import StatisticService
 from core.services import identity_service
@@ -306,43 +307,47 @@ async def delete_donation_record(record_id: int) -> Dict[str, Any]:
     - 投喂者：累计从≥20降到<20时回收
     - 猫粮供应商：累计从≥200降到<200时回收
     回收时若用户当前正在使用该称号，则清空当前称号。
+
+    删除记录与称号回收在同一事务内完成，避免"记录已删但称号未回收"。
     """
     from core.db.models import DonateRecord
-    record = await DonateRecord.filter(id=record_id).first()
-    if not record:
-        return {'success': False, 'error': '记录不存在'}
 
-    userId = record.user_id
-    old_total = await baseDB.getDonateAmount(userId)
-    await record.delete()
-    new_total = await baseDB.getDonateAmount(userId)
+    async with in_transaction():
+        record = await DonateRecord.filter(id=record_id).first()
+        if not record:
+            return {'success': False, 'error': '记录不存在'}
 
-    revoked_titles = []
+        userId = record.user_id
+        old_total = await baseDB.getDonateAmount(userId)
+        await record.delete()
+        new_total = await baseDB.getDonateAmount(userId)
 
-    async def _revoke_title(title_name: str):
-        """回收指定称号：删除持有记录，若正在使用则清空当前称号"""
-        have = await itemDB.getItemAmount(userId, title_name)
-        if have <= 0:
-            return
-        await itemDB.changeItemAmount(userId, title_name, -have)
-        # 条件更新仅清空当前使用的称号，避免整行回写覆盖并发写入的其它字段
-        await KusaBase.filter(user_id=userId, title=title_name).update(title=None)
-        revoked_titles.append(title_name)
+        revoked_titles = []
 
-    # 投喂者：从≥20降到<20时回收
-    if old_total >= 20 > new_total:
-        await _revoke_title("投喂者")
+        async def _revoke_title(title_name: str):
+            """回收指定称号：删除持有记录，若正在使用则清空当前称号"""
+            have = await itemDB.getItemAmount(userId, title_name)
+            if have <= 0:
+                return
+            await itemDB.changeItemAmount(userId, title_name, -have)
+            # 条件更新仅清空当前使用的称号，避免整行回写覆盖并发写入的其它字段
+            await KusaBase.filter(user_id=userId, title=title_name).update(title=None)
+            revoked_titles.append(title_name)
 
-    # 猫粮供应商：从≥200降到<200时回收
-    if old_total >= 200 > new_total:
-        await _revoke_title("猫粮供应商")
+        # 投喂者：从≥20降到<20时回收
+        if old_total >= 20 > new_total:
+            await _revoke_title("投喂者")
 
-    return {
-        'success': True,
-        'message': '记录已删除',
-        'totalDonate': new_total,
-        'revokedTitles': revoked_titles
-    }
+        # 猫粮供应商：从≥200降到<200时回收
+        if old_total >= 200 > new_total:
+            await _revoke_title("猫粮供应商")
+
+        return {
+            'success': True,
+            'message': '记录已删除',
+            'totalDonate': new_total,
+            'revokedTitles': revoked_titles
+        }
 
 
 async def get_user_titles(userId: int) -> Dict[str, Any]:
@@ -586,25 +591,26 @@ async def create_title(name: str, detail: str = None) -> Dict[str, Any]:
 
 
 async def delete_title(name: str) -> Dict[str, Any]:
-    """删除称号及其所有持有记录"""
-    item = await itemDB.getItem(name)
-    if not item:
-        return {'success': False, 'error': '称号不存在'}
+    """删除称号及其所有持有记录（同一事务内完成）"""
+    async with in_transaction():
+        item = await itemDB.getItem(name)
+        if not item:
+            return {'success': False, 'error': '称号不存在'}
 
-    if item.type != '称号':
-        return {'success': False, 'error': '该物品不是称号'}
+        if item.type != '称号':
+            return {'success': False, 'error': '该物品不是称号'}
 
-    storages = await KusaItemStorage.filter(item=item, amount__gt=0).all()
-    owner_count = len(storages)
+        storages = await KusaItemStorage.filter(item=item, amount__gt=0).all()
+        owner_count = len(storages)
 
-    await KusaItemStorage.filter(item=item).delete()
-    await item.delete()
+        await KusaItemStorage.filter(item=item).delete()
+        await item.delete()
 
-    return {
-        'success': True,
-        'message': f'称号"{name}"已删除（原持有者{owner_count}人）',
-        'ownerCount': owner_count
-    }
+        return {
+            'success': True,
+            'message': f'称号"{name}"已删除（原持有者{owner_count}人）',
+            'ownerCount': owner_count
+        }
 
 
 # ===== 自定义排行榜 =====

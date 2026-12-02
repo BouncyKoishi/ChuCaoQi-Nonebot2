@@ -921,6 +921,13 @@ class FarmService:
           {'action': 'group', 'message': str}                    主群消息（群号由 bot 决定）
           {'action': 'robbing', 'targetId': int, 'robLimit': int, 'extraKusaAdv': bool}  围殴激活
         """
+        # 单块田的 DB 写入放在同一事务内：避免"已加草但未清田地"时下一轮被重复结算
+        from tortoise.transactions import in_transaction
+        async with in_transaction():
+            return await FarmService._settle_field_core(field, time_capsule)
+
+    @staticmethod
+    async def _settle_field_core(field, time_capsule: bool = False) -> Optional[Dict[str, Any]]:
         if not field.kusaFinishTs:
             return None
 
