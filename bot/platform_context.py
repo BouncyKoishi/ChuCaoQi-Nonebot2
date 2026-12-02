@@ -10,6 +10,8 @@
 事件工具已降级为对本模块的转发，供尚未迁移的旧调用方使用。
 """
 
+import base64
+import binascii
 import json
 import re
 from dataclasses import dataclass, field
@@ -36,6 +38,60 @@ from core.services.identity_service import (
 )
 # 跨事件动作结果与主动推送能力统一由 multi_platform 提供
 from multi_platform import ActionResult
+
+
+# QQ 官方 Bot 会把表情等富内容以未文档化的内联标记塞进 content，
+# 适配器只解析 <@...>/<#...>/<emoji:...>，其余标记会留在 text 段里。
+_QQ_INLINE_MARKUP_RE = re.compile(r"<[^<>]{1,200}>")
+_QQ_FACE_TAG_RE = re.compile(
+    r'<faceType=\d+(?:,faceId="[^"]*")?(?:,ext="([^"]*)")?>'
+)
+_QQ_KNOWN_TAG_RE = re.compile(r"<(?:@!?[^>]*|qqbot-[^>]*|emoji:[^>]*|#[^>]*)>")
+# OneBot 的 CQ 码在部分直发路径仍会被服务端解析，字面 CQ 码不视为纯文本。
+_CQ_CODE_RE = re.compile(r"\[CQ:", re.IGNORECASE)
+
+
+def has_qq_inline_markup(text: str) -> bool:
+    """文本中是否含 QQ 官方的内联标记（含未知标记的兜底判断）。"""
+    return bool(text and _QQ_INLINE_MARKUP_RE.search(text))
+
+
+def has_cq_code(text: str) -> bool:
+    """文本中是否含字面 CQ 码。"""
+    return bool(text and _CQ_CODE_RE.search(text))
+
+
+def has_known_platform_markup(text: str) -> bool:
+    """文本中是否含已知平台标记，用于清理历史怪话数据。"""
+    return bool(
+        text
+        and (
+            _QQ_FACE_TAG_RE.search(text)
+            or _QQ_KNOWN_TAG_RE.search(text)
+            or _CQ_CODE_RE.search(text)
+        )
+    )
+
+
+def _qq_face_display(encoded: Optional[str]) -> str:
+    if encoded:
+        try:
+            data = json.loads(base64.b64decode(encoded).decode("utf-8"))
+            if isinstance(data, dict):
+                name = str(data.get("text") or "").strip()
+                if name:
+                    return name if name.startswith("[") else f"[{name}]"
+        except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
+            pass
+    return "[表情]"
+
+
+def clean_qq_inline_markup(text: str) -> str:
+    """把 QQ 内联标记转成可读文本，供引用内容与 LLM 输入使用。"""
+    if not text:
+        return text
+    cleaned = _QQ_FACE_TAG_RE.sub(lambda match: _qq_face_display(match.group(1)), text)
+    return _QQ_KNOWN_TAG_RE.sub("", cleaned)
 
 
 @dataclass(frozen=True)
@@ -389,6 +445,47 @@ class PlatformContext:
             return ''
 
     @property
+    def is_plain_text(self) -> bool:
+        """当前消息是否为纯文本。
+
+        判定包含两部分：消息段全部为文本，且正文不含会被下游重新解释的
+        平台内联标记。引用语义不在此判断内：OneBot 的 reply 段会被忽略，
+        收集侧如需排除引用，应另行判断 ``self.quote``。
+        """
+        try:
+            segments = self.event.get_message()
+        except Exception:
+            return False
+        for seg in segments:
+            if seg.type == 'reply':
+                continue
+            if not seg.is_text():
+                return False
+
+        text = self.text
+        # 普通 bot.send 会把 str 包成 text 段并转义，但 send_group_msg /
+        # send_private_msg 等直发路径仍可能让服务端解析字面 CQ 码。
+        if has_cq_code(text):
+            return False
+        if self.platform == 'onebot':
+            return True
+
+        if getattr(self.event, 'attachments', None):
+            return False
+        if getattr(self.event, 'mentions', None) or self.mentions:
+            return False
+        if getattr(self.event, 'ark_data', None):
+            return False
+        message_type = getattr(self.event, 'message_type', None)
+        if message_type in (3, 101, 102):
+            return False
+        # 103 为引用消息，交给 quote 单独判断；其余 msg_elements（聊天记录等）视为富内容
+        if getattr(self.event, 'msg_elements', None) and message_type != 103:
+            return False
+        content = getattr(self.event, 'content', '') or ''
+        return not has_qq_inline_markup(content)
+
+    @property
     def mentions(self) -> List[str]:
         """当前消息中被 @ 的成员标识（OneBot 为 QQ 号，官bot 为 member_openid）
 
@@ -475,7 +572,11 @@ class PlatformContext:
             for item in elements:
                 content = item.get('content') if isinstance(item, dict) else getattr(item, 'content', '')
                 images.extend(re.findall(r'URL:(https?://\S+)', content or ''))
-        return Quote(text=text.strip(), message_id=message_id, images=dedupe_images(images))
+        return Quote(
+            text=clean_qq_inline_markup(text).strip(),
+            message_id=message_id,
+            images=dedupe_images(images),
+        )
 
     # ---------- 身份 ----------
 

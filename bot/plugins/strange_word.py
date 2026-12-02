@@ -32,7 +32,7 @@ from nonebot import get_driver
 from nonebot_plugin_apscheduler import scheduler
 
 from multi_platform import UnifiedMessageEvent
-from platform_context import get_context
+from platform_context import get_context, has_known_platform_markup
 from kusa_base import plugin_config
 from core.config import DATA_DIR
 from .reply_commands import reply_text_command, extract_reply_content, ReplyCommandResult
@@ -160,7 +160,8 @@ def update_poke_cache(group_num: int, text: str, timestamp: int):
 
 
 def get_sentence_list(group_num: int) -> list:
-    return sentence_list_dict.get(group_num) or sentence_list_dict.get(default_group_num, [])
+    sentences = sentence_list_dict.get(group_num) or sentence_list_dict.get(default_group_num, [])
+    return [s for s in sentences if not has_known_platform_markup(s)]
 
 
 def get_random_sentence(group_num: int) -> str:
@@ -198,12 +199,7 @@ def get_model_sentence_list(group_num: int) -> list:
 
 
 def is_valid_cache_message(ctx) -> tuple[bool, str, int]:
-    if ctx.platform == 'onebot':
-        for seg in ctx.event.get_message():
-            if seg.type in ('image', 'at', 'face', 'share', 'music', 'video', 'record', 'file'):
-                return False, '', 0
-    elif ctx.images or ctx.mentions:
-        # 官bot 非文字内容以附件形式出现，含图或 @ 均视为非纯文本
+    if not ctx.is_plain_text:
         return False, '', 0
     msg = ctx.text
     if not msg or msg.startswith('!') or msg.startswith('#'):
@@ -599,18 +595,8 @@ async def record_message(bot: BaseBot, event: BaseEvent):
 
     global sentence_list_dict
 
-    if ctx.platform == 'onebot':
-        for seg in event.get_message():
-            if seg.type in ('image', 'at', 'face', 'share', 'music', 'video', 'record', 'file'):
-                return
-        if getattr(event, 'reply', None):
-            return
-
-    if receive_freeze or not msg:
-        return
-    # 字面CQ码防注入：nonebot2 发送侧会把 str 中的 "[CQ:xxx]" 重新解析成真实消息段，
-    # 故含字面CQ码的文本一律不入库（真图片/语音等消息段已被上方的segment黑名单拦截）
-    if '[CQ:' in msg:
+    # 非纯文本消息在上方 is_valid_cache_message 已置空 msg；引用消息在此统一排除
+    if ctx.quote or receive_freeze or not msg:
         return
     if msg in sentence_list_dict.get(group_num, []):
         return
@@ -670,10 +656,13 @@ async def load_strange_words():
                             hit = sf.find_first(sentence)
                             print(f'[怪话] 启动清理敏感词，群{group_num}，命中:"{hit}"，原文:{sentence[:30]}...')
                             removed += 1
+                        elif has_known_platform_markup(sentence):
+                            print(f'[怪话] 启动清理平台标记，群{group_num}，原文:{sentence[:30]}...')
+                            removed += 1
                         else:
                             sentence_list.append(sentence)
             if removed > 0:
-                print(f'[怪话] 群{group_num}清理了 {removed} 条含敏感词的怪话')
+                print(f'[怪话] 群{group_num}清理了 {removed} 条无效怪话')
             print(f'群聊{group_num}当前怪话条目数：{len(sentence_list)}')
             sentence_list_dict[group_num] = sentence_list
         except Exception as e:
