@@ -486,8 +486,11 @@ def contentToText(content) -> str:
 
 async def getChatContent(ctx: Ctx, args: Message):
     inputText = args.extract_plain_text()
-    userContent = [TextPart(text=inputText)]
     imgUrls = extractImgUrls(args) or ctx.images
+    if not inputText and not imgUrls:
+        # 裸发无参数无图：Responses API 拒收空消息，用单个空格保持“空白对话”语义
+        inputText = ' '
+    userContent = [TextPart(text=inputText)]
     for url in imgUrls:
         userContent.append(ImagePart(url=url))
     return userContent
