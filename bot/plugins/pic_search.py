@@ -50,7 +50,7 @@ async def handle_搜图(ctx: Ctx, args: Message = CommandArg()):
 
         with open(os.path.join(CACHE_DIR, 'picsearch.jpg'), 'rb') as f:
             pic_data = f.read()
-        sendMsgInfo = await 搜图_cmd.send(ctx.build_image(pic_data))
+        sendMsgInfo = await 搜图_cmd.send(await ctx.build_quoted(ctx.build_image(pic_data)))
         store_result(get_sent_message_id(sendMsgInfo), {'info': resultDict['info']})
     else:
         searchWaitingUsers[user_id] = True
@@ -87,7 +87,7 @@ async def handle_搜图等待(ctx: Ctx):
 
     with open(os.path.join(CACHE_DIR, 'picsearch.jpg'), 'rb') as f:
         pic_data = f.read()
-    sendMsgInfo = await 搜图等待_handler.send(ctx.build_image(pic_data))
+    sendMsgInfo = await 搜图等待_handler.send(await ctx.build_quoted(ctx.build_image(pic_data)))
     store_result(get_sent_message_id(sendMsgInfo), {'info': resultDict['info']})
 
 

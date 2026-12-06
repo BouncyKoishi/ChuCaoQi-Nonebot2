@@ -78,7 +78,7 @@ async def handle_check_g(ctx: Ctx):
         st += '您当前没有任何G!\n'
     
     st += '\n使用 !G市帮助 可以查看G市交易相关指令。'
-    await send_finish(check_g_cmd, st[:-1])
+    await ctx.finish_quoted(check_g_cmd, st[:-1])
 
 
 # G市帮助命令
@@ -145,7 +145,7 @@ async def handle_trade_summary(ctx: Ctx):
                 campus_name = GMarketService.AREA_MAP[area][0].replace('G(', '').replace(')', '')
                 st += f"{campus_name}： {holding['amount']}G * {holding['value']:.3f} = {holding['kusa_value']:,}草\n"
     
-    await send_finish(trade_summary_cmd, st[:-1])
+    await ctx.finish_quoted(trade_summary_cmd, st[:-1])
 
 
 last_trade_summary_cmd = on_command("上期交易总结", priority=5, block=True)
@@ -177,7 +177,7 @@ async def handle_last_trade_summary(ctx: Ctx):
         st += '\n'
     
     st += '使用 !上期G线图 可以查看上周期的G值走势图。'
-    await send_finish(last_trade_summary_cmd, st)
+    await ctx.finish_quoted(last_trade_summary_cmd, st)
 
 
 last_g_pic_cmd = on_command("上期G线图", priority=5, block=True)
@@ -248,7 +248,7 @@ async def handle_trade_record(ctx: Ctx, args: Message = CommandArg()):
     if records_result['total_pages'] > 1:
         output_str += f"\n(共{records_result['total_pages']}页，输入!下一页或!上一页翻页)"
     
-    await send_finish(trade_record_cmd, output_str)
+    await ctx.finish_quoted(trade_record_cmd, output_str)
 
 
 async def format_trade_records(records: list, current_page: int, total_pages: int) -> str:

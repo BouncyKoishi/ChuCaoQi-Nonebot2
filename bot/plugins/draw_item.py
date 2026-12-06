@@ -78,7 +78,7 @@ async def handle_十连抽(ctx: Ctx, args: Message = CommandArg()):
             output += '(New!)'
         output += '\n'
 
-    await send_finish(十连抽_cmd, output[:-1])
+    await ctx.finish_quoted(十连抽_cmd, output[:-1])
 
 
 async def _getItem(matcher, ctx, userId, strippedArg, banRisk=0, realQQ=None):
@@ -106,7 +106,7 @@ async def _getItem(matcher, ctx, userId, strippedArg, banRisk=0, realQQ=None):
     if item.detail:
         msg += f'\n物品说明：{item.detail}'
     
-    await send_finish(matcher, msg)
+    await ctx.finish_quoted(matcher, msg)
 
 
 添加_easy_cmd = on_command('添加-Easy', aliases={'物品添加-Easy'}, priority=5, block=True)
@@ -244,7 +244,7 @@ async def handle_物品仓库(ctx: Ctx, args: Message = CommandArg()):
         poolInfo = f'{poolName}奖池' if poolName else ''
         levelInfo = f'{itemRareDescribe[level]}等级' if level is not None else ''
         outputStr = f'{argExistInfo}{poolInfo}{levelInfo}暂未抽到任何物品^ ^'
-    await send_finish(物品仓库_cmd, outputStr)
+    await ctx.finish_quoted(物品仓库_cmd, outputStr)
 
 
 物品详情_cmd = on_command('物品详情', priority=5, block=True)

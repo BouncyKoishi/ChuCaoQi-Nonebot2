@@ -227,7 +227,7 @@ def _parse_radar_args(raw_args: str) -> Tuple[Optional[str], bool]:
 # ==================== 台风模块 ====================
 
 @typhoon_cmd.handle()
-async def handle_typhoon(args: Message = CommandArg()):
+async def handle_typhoon(ctx: Ctx, args: Message = CommandArg()):
     stripped_arg = args.extract_plain_text().strip()
     prev_amount = _get_prev_amount(stripped_arg)
     time_data = await _get_cma_time(CMA_INDEX_URL)
@@ -236,7 +236,7 @@ async def handle_typhoon(args: Message = CommandArg()):
         await typhoon_cmd.finish('获取台风信息失败，请稍后重试。')
 
     cma_report = await _get_cma_simple_report(time_data[prev_amount].get('data-id') if time_data else None)
-    await typhoon_cmd.finish(cma_report + "\n具体路径信息：http://typhoon.zjwater.gov.cn")
+    await ctx.finish_quoted(typhoon_cmd, cma_report + "\n具体路径信息：http://typhoon.zjwater.gov.cn")
 
 
 def _get_prev_amount(stripped_arg: str) -> int:
@@ -320,14 +320,14 @@ async def handle_radar(ctx: Ctx, args: Message = CommandArg()):
             response = await client.get(radar_pic_url, timeout=15)
             image_bytes = response.content
 
-        await radar_cmd.finish(ctx.build_image(image_bytes))
+        await ctx.finish_quoted(radar_cmd, ctx.build_image(image_bytes))
     else:
         gif_data, message = await _generate_radar_gif(region, radar_url)
 
         if not gif_data:
             await radar_cmd.finish(message)
 
-        await radar_cmd.finish(ctx.build_image(gif_data))
+        await ctx.finish_quoted(radar_cmd, ctx.build_image(gif_data))
 
 
 async def _get_radar_pic_url(url: str) -> Optional[str]:

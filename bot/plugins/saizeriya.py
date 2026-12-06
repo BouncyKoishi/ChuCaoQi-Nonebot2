@@ -15,6 +15,7 @@ from nonebot.adapters import Message
 from nonebot.params import CommandArg
 
 from kusa_base import plugin_config
+from platform_context import Ctx
 
 try:
     from nonebot_plugin_apscheduler import scheduler
@@ -148,7 +149,7 @@ saizeriya_cmd = on_command("点餐", aliases={"saizeriya"}, priority=5, block=Tr
 
 
 @saizeriya_cmd.handle()
-async def handle_saizeriya(args: Message = CommandArg()):
+async def handle_saizeriya(ctx: Ctx, args: Message = CommandArg()):
     strippedText = args.extract_plain_text().strip()
     if not strippedText:
         return
@@ -160,4 +161,4 @@ async def handle_saizeriya(args: Message = CommandArg()):
     except ValueError:
         return
     result = rollMenu(budgetMin, budgetMax)
-    await saizeriya_cmd.finish(result)
+    await ctx.finish_quoted(saizeriya_cmd, result)

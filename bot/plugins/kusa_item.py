@@ -92,7 +92,7 @@ async def handle_shop_internal(ctx: PlatformContext, args: Message, price_type: 
     output = '全部物品列表：\n' if show_all else '您可以购买的物品：\n'
     output += '\n'.join([f'{name}：{price}{price_type}' for name, price in sorted_price_dict])
     output += '\n可输入"!商店帮助"来查看商店和道具的相关说明'
-    await send_finish(shop_cmd, output)
+    await ctx.finish_quoted(shop_cmd, output)
 
 
 shop_help_cmd = on_command("商店帮助", priority=5, block=True)

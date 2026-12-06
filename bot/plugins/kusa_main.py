@@ -169,7 +169,7 @@ async def handle_warehouse(ctx: Ctx, args: Message = CommandArg()):
         else:
             output += f"{user['qq']}的仓库状况如下：\n"
         output += await get_warehouse_info_str(result)
-        await send_finish(warehouse_cmd, output)
+        await ctx.finish_quoted(warehouse_cmd, output)
         await item_db.changeItemAmount(watcher_id, '侦察凭证', -1)
     else:
         result = await WarehouseService.get_warehouse_info(userId=user_id)
@@ -183,7 +183,7 @@ async def handle_warehouse(ctx: Ctx, args: Message = CommandArg()):
         user_qq = await user_db.getRealQQByUserId(user_id)
         output += f"{user_name}({user_qq or user_id})\n"
         output += await get_warehouse_info_str(result)
-        await send_finish(warehouse_cmd, output)
+        await ctx.finish_quoted(warehouse_cmd, output)
 
 
 ability_cmd = on_command("能力", priority=5, block=True)
@@ -224,7 +224,7 @@ async def handle_ability(ctx: Ctx):
     if not output:
         output = '当前没有任何能力或图纸！'
 
-    await send_finish(ability_cmd, output)
+    await ctx.finish_quoted(ability_cmd, output)
 
 
 change_name_cmd = on_command("改名", priority=5, block=True)
@@ -270,7 +270,7 @@ async def handle_title(ctx: Ctx):
 
     output = f'你当前可用的称号：{", ".join(own_title)}'
     output += f'\n可使用"!修改称号"指令来更改当前展示的称号。'
-    await send_finish(title_cmd, output)
+    await ctx.finish_quoted(title_cmd, output)
 
 
 change_title_cmd = on_command("修改称号", priority=5, block=True)
@@ -315,7 +315,7 @@ async def handle_flag_list(ctx: Ctx):
         flag_value = await base_db.getFlagValue(user_id, flag.name)
         flag_type = 'on' if flag_value else 'off'
         output += f'{flag.name}: {flag_type}\n'
-    await send_finish(flag_list_cmd, output[:-1])
+    await ctx.finish_quoted(flag_list_cmd, output[:-1])
 
 
 flag_set_cmd = on_command("配置", priority=5, block=True)

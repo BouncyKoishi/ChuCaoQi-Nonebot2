@@ -19,6 +19,7 @@ from nonebot.params import CommandArg
 from nonebot.adapters import Message
 
 from kusa_base import plugin_config, send_group_msg
+from platform_context import Ctx
 
 # 定时任务调度器，定时推送大地震预警
 try:
@@ -378,7 +379,7 @@ if scheduler:
 # ==================== 命令处理函数（主入口）====================
 
 @earthquake_cmd.handle()
-async def handle_earthquake(args: Message = CommandArg()):
+async def handle_earthquake(ctx: Ctx, args: Message = CommandArg()):
     """
     处理 !地震 命令
 
@@ -435,4 +436,4 @@ async def handle_earthquake(args: Message = CommandArg()):
     mag_desc = f"震级≥{min_mag}" if min_mag > 0 else ""
     msg = _format_earthquake_text(exact_result, nearby_result, mag_desc,
                                   data_time_range, has_location=bool(location_filter))
-    await earthquake_cmd.finish(msg)
+    await ctx.finish_quoted(earthquake_cmd, msg)

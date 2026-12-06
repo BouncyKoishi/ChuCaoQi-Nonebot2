@@ -328,7 +328,7 @@ async def handle_bai_cao_yuan(ctx: Ctx):
         if soil_effect < 1:
             output += f"土壤承载力影响 * {soil_effect:.1f}\n"
     
-    await send_finish(bai_cao_yuan_cmd, output[:-1])
+    await ctx.finish_quoted(bai_cao_yuan_cmd, output[:-1])
 
 
 default_kusa_type_cmd = on_command("默认草种", priority=5, block=True)
@@ -389,7 +389,7 @@ async def handle_kusa_brief(ctx: Ctx):
         await send_finish(kusa_brief_cmd, '最近24小时未生出草！')
         return
 
-    await send_finish(kusa_brief_cmd,
+    await ctx.finish_quoted(kusa_brief_cmd,
         f'最近24小时共生草{p["count"]}次\n'
         f'收获{p["sumKusa"]}草，平均每次{p["avgKusa"]}草\n'
         f'收获{p["sumAdvKusa"]}草之精华，平均每次{p["avgAdvKusa"]}草之精华'
@@ -409,7 +409,7 @@ async def handle_kusa_daily(ctx: Ctx):
         await send_finish(kusa_daily_cmd, '昨日未生出草！')
         return
 
-    await send_finish(kusa_daily_cmd,
+    await ctx.finish_quoted(kusa_daily_cmd,
         f'昨日共生草{p["count"]}次\n'
         f'收获{p["sumKusa"]}草，平均每次{p["avgKusa"]}草\n'
         f'收获{p["sumAdvKusa"]}草之精华，平均每次{p["avgAdvKusa"]}草之精华'
@@ -429,7 +429,7 @@ async def handle_kusa_weekly(ctx: Ctx):
         await send_finish(kusa_weekly_cmd, '上周未生出草！')
         return
 
-    await send_finish(kusa_weekly_cmd,
+    await ctx.finish_quoted(kusa_weekly_cmd,
         f'上周共生草{p["count"]}次\n'
         f'收获{p["sumKusa"]}草，平均每次{p["avgKusa"]}草\n'
         f'收获{p["sumAdvKusa"]}草之精华，平均每次{p["avgAdvKusa"]}草之精华'
@@ -449,7 +449,7 @@ async def handle_kusa_total(ctx: Ctx):
         await send_finish(kusa_total_cmd, '你还没有生草记录！')
         return
 
-    await send_finish(kusa_total_cmd,
+    await ctx.finish_quoted(kusa_total_cmd,
         f'历史共生草{p["count"]}次\n'
         f'收获{p["sumKusa"]}草，平均每次{p["avgKusa"]}草\n'
         f'收获{p["sumAdvKusa"]}草之精华，平均每次{p["avgAdvKusa"]}草之精华'

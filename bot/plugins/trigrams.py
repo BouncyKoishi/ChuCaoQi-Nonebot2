@@ -70,7 +70,7 @@ async def handle_起卦(ctx: Ctx, args: Message = CommandArg()):
         'stripped_arg': stripped_arg,
     }
     
-    await send_finish(起卦_cmd, output_str)
+    await ctx.finish_quoted(起卦_cmd, output_str)
 
 
 解卦_cmd = on_command('解卦', priority=5, block=True)
@@ -105,7 +105,7 @@ async def handle_解卦(ctx: Ctx, args: Message = CommandArg()):
         gptUseRecord[user_id] = gptUseRecord.get(user_id, 1) - 1
         return
 
-    await send_finish(解卦_cmd, f'{reply_msg}\n\n注：以上解卦内容由AI生成，仅供参考。')
+    await ctx.finish_quoted(解卦_cmd, f'{reply_msg}\n\n注：以上解卦内容由AI生成，仅供参考。')
 
 
 if scheduler:
