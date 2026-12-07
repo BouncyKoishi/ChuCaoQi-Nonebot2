@@ -310,17 +310,12 @@ async def delete_donation_record(record_id: int) -> Dict[str, Any]:
 
     删除记录与称号回收在同一事务内完成，避免"记录已删但称号未回收"。
     """
-    from core.db.models import DonateRecord
-
     async with in_transaction():
-        record = await DonateRecord.filter(id=record_id).first()
+        record, old_total, new_total = await baseDB.removeDonateRecord(record_id)
         if not record:
             return {'success': False, 'error': '记录不存在'}
 
         userId = record.user_id
-        old_total = await baseDB.getDonateAmount(userId)
-        await record.delete()
-        new_total = await baseDB.getDonateAmount(userId)
 
         revoked_titles = []
 
@@ -331,7 +326,7 @@ async def delete_donation_record(record_id: int) -> Dict[str, Any]:
                 return
             await itemDB.changeItemAmount(userId, title_name, -have)
             # 条件更新仅清空当前使用的称号，避免整行回写覆盖并发写入的其它字段
-            await KusaBase.filter(user_id=userId, title=title_name).update(title=None)
+            await baseDB.clearKusaUserTitleIfMatches(userId, title_name)
             revoked_titles.append(title_name)
 
         # 投喂者：从≥20降到<20时回收
@@ -600,11 +595,7 @@ async def delete_title(name: str) -> Dict[str, Any]:
         if item.type != '称号':
             return {'success': False, 'error': '该物品不是称号'}
 
-        storages = await KusaItemStorage.filter(item=item, amount__gt=0).all()
-        owner_count = len(storages)
-
-        await KusaItemStorage.filter(item=item).delete()
-        await item.delete()
+        owner_count = await itemDB.deleteItemWithStorages(item)
 
         return {
             'success': True,

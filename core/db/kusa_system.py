@@ -77,6 +77,12 @@ async def changeKusaUserTitle(userId, newTitle):
     return affected > 0
 
 
+async def clearKusaUserTitleIfMatches(userId, title):
+    """仅当用户当前称号等于指定称号时清空（避免整行回写覆盖并发写入）"""
+    affected = await KusaBase.filter(user_id=userId, title=title).update(title=None)
+    return affected > 0
+
+
 async def setKusaUserVipLevel(userId, vipLevel):
     """设置用户VIP等级（仅更新 vipLevel 列）"""
     affected = await KusaBase.filter(user_id=userId).update(vipLevel=vipLevel)
@@ -214,6 +220,20 @@ async def setDonateRecord(userId, amount, source):
     donateDate = now.strftime('%Y-%m-%d')
     unifiedUser = await user_db.getUnifiedUser(userId)
     await DonateRecord.create(user=unifiedUser, amount=amount, donateDate=donateDate, source=source)
+
+
+async def removeDonateRecord(recordId):
+    """删除单条捐赠记录，返回 (记录, 删除前累计, 删除后累计)
+
+    记录不存在时返回 (None, 0, 0)。必须在调用方事务内执行。
+    """
+    record = await DonateRecord.filter(id=recordId).first()
+    if not record:
+        return None, 0, 0
+    old_total = await getDonateAmount(record.user_id)
+    await record.delete()
+    new_total = await getDonateAmount(record.user_id)
+    return record, old_total, new_total
 
 
 # ===== TradeRecord 相关操作 =====

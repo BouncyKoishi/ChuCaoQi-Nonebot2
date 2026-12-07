@@ -6,7 +6,13 @@
 
 import datetime
 from typing import Optional, List, Dict
-from .models import UnifiedUser, GroupMapping, IdentityBindRequest
+from tortoise.expressions import Q
+from .models import (
+    UnifiedUser, GroupMapping, IdentityBindRequest,
+    KusaBase, KusaField, KusaHistory, DrawItemStorage,
+    KusaItemStorage, ChatUser, ChatRole, DonateRecord, TradeRecord,
+    Flag, PageView, TransferRecord, WorkOrder, DrawItemList,
+)
 
 
 # ===== 查询类函数 =====
@@ -175,6 +181,48 @@ async def bindPlatformIdentity(user: UnifiedUser, platform: str, platform_id: st
 async def deleteUnifiedUser(user: UnifiedUser) -> None:
     """删除UnifiedUser"""
     await user.delete()
+
+
+async def deleteUserOwnedData(userId: int) -> None:
+    """删除用户在业务表中的全部数据（不含 UnifiedUser 本身）"""
+    await KusaBase.filter(user_id=userId).delete()
+    await KusaField.filter(user_id=userId).delete()
+    await KusaHistory.filter(user_id=userId).delete()
+    await DrawItemStorage.filter(user_id=userId).delete()
+    await KusaItemStorage.filter(user_id=userId).delete()
+    await ChatUser.filter(user_id=userId).delete()
+    await ChatRole.filter(user_id=userId).delete()
+    await DonateRecord.filter(user_id=userId).delete()
+    await TradeRecord.filter(user_id=userId).delete()
+    await Flag.filter(ownerId=userId).delete()
+    await PageView.filter(userId=userId).delete()
+
+
+async def migrateSourceOwnership(sourceId: int, targetId: int) -> None:
+    """账号合并前迁移归属数据
+
+    - 转让记录保留，双方显式置 NULL，避免 target 账实不符
+    - 工单 / 自制物品的作者改挂 target
+    - 个人配置与访问记录随临时账号删除
+    """
+    await TransferRecord.filter(fromUser_id=sourceId).update(fromUser_id=None)
+    await TransferRecord.filter(toUser_id=sourceId).update(toUser_id=None)
+    await WorkOrder.filter(authorId=sourceId).update(authorId=targetId)
+    await DrawItemList.filter(authorId=sourceId).update(authorId=targetId)
+    await Flag.filter(ownerId=sourceId).delete()
+    await PageView.filter(userId=sourceId).delete()
+
+
+async def rejectPendingBindRequestsBySource(sourceId: int, sourceOpenid: Optional[str]) -> int:
+    """驳回指定账号发起的待处理绑定申请，返回处理条数"""
+    condition = Q(sourceUserId=sourceId)
+    if sourceOpenid:
+        condition |= Q(qqbotOpenid=sourceOpenid)
+    return await IdentityBindRequest.filter(status='pending').filter(condition).update(
+        status='rejected',
+        note='发起账号已合并',
+        reviewedAt=datetime.datetime.now().astimezone(),
+    )
 
 
 # ===== 身份绑定申请 =====

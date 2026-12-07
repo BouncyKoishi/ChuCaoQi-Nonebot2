@@ -133,6 +133,17 @@ async def cleanTimeLimitedItems():
     return await KusaItemStorage.filter(timeLimitTs__lt=now).delete()
 
 
+async def deleteItemWithStorages(item: KusaItemList) -> int:
+    """删除物品及其全部持有记录，返回删除前的持有者数量
+
+    注意：本函数包含多条写语句且自身不开启事务，必须在调用方事务内执行。
+    """
+    owner_count = await KusaItemStorage.filter(item=item, amount__gt=0).count()
+    await KusaItemStorage.filter(item=item).delete()
+    await item.delete()
+    return owner_count
+
+
 async def getShopItemList(priceType):
     return await KusaItemList.filter(shopPrice__not_isnull=True, priceType=priceType).order_by('shopPrice').all()
 

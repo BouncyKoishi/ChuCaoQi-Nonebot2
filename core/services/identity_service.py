@@ -5,8 +5,7 @@
 
 from typing import Optional
 from tortoise.transactions import in_transaction
-from tortoise.expressions import Q
-from core.db.models import UnifiedUser, KusaBase, KusaField, IdentityBindRequest
+from core.db.models import UnifiedUser, KusaBase, KusaField
 from core.db import user as user_db
 import hashlib
 import secrets
@@ -118,40 +117,7 @@ async def reset_web_token(unified_user: UnifiedUser) -> str:
 
 
 async def delete_user_data(userId: int):
-    from core.db.models import (
-        KusaBase, KusaField, KusaHistory, DrawItemStorage,
-        KusaItemStorage, ChatUser, ChatRole, DonateRecord, TradeRecord,
-        Flag, PageView
-    )
-    
-    await KusaBase.filter(user_id=userId).delete()
-    await KusaField.filter(user_id=userId).delete()
-    await KusaHistory.filter(user_id=userId).delete()
-    await DrawItemStorage.filter(user_id=userId).delete()
-    await KusaItemStorage.filter(user_id=userId).delete()
-    await ChatUser.filter(user_id=userId).delete()
-    await ChatRole.filter(user_id=userId).delete()
-    await DonateRecord.filter(user_id=userId).delete()
-    await TradeRecord.filter(user_id=userId).delete()
-    await Flag.filter(ownerId=userId).delete()
-    await PageView.filter(userId=userId).delete()
-
-
-async def _migrate_source_ownership(source_id: int, target_id: int):
-    """合并前处理归属数据
-
-    - 转让记录保留，双方显式置 NULL，避免 target 账实不符
-    - 工单 / 自制物品的作者改挂 target
-    - 个人配置与访问记录随临时账号删除
-    """
-    from core.db.models import TransferRecord, WorkOrder, DrawItemList, Flag, PageView
-
-    await TransferRecord.filter(fromUser_id=source_id).update(fromUser_id=None)
-    await TransferRecord.filter(toUser_id=source_id).update(toUser_id=None)
-    await WorkOrder.filter(authorId=source_id).update(authorId=target_id)
-    await DrawItemList.filter(authorId=source_id).update(authorId=target_id)
-    await Flag.filter(ownerId=source_id).delete()
-    await PageView.filter(userId=source_id).delete()
+    await user_db.deleteUserOwnedData(userId)
 
 
 # ===== 群映射 =====
@@ -251,16 +217,10 @@ async def _merge_users_core(
     if target_fields:
         await user_db.saveUnifiedUser(target_user, target_fields)
 
-    await _migrate_source_ownership(source_id, target_id)
+    await user_db.migrateSourceOwnership(source_id, target_id)
 
     # 清掉源账号遗留的待处理绑定信息，避免合并后 pending 挡住目标账号的新绑定
-    stale_requests = await IdentityBindRequest.filter(
-        Q(status='pending') & (
-            Q(sourceUserId=source_id) | Q(qqbotOpenid=source_openid or '')
-        )
-    ).all()
-    for request in stale_requests:
-        await user_db.updateIdentityBindRequest(request, 'rejected', note='发起账号已合并')
+    await user_db.rejectPendingBindRequestsBySource(source_id, source_openid)
 
     if not keep_source_data:
         await delete_user_data(source_id)
