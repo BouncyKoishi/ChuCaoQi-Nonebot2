@@ -13,6 +13,14 @@ import core.db.kusa_system as baseDB
 import core.db.kusa_item as itemDB
 import core.db.user as user_db
 from core.db.models import UnifiedUser
+from core.services.transaction import BizError, transactional
+
+
+VIP_TITLE_NAMES = [
+    '用户', '信息员', '高级信息员', '特级信息员', '后浪信息员',
+    '天琴信息员', '天琴信息节点', '天琴信息矩阵', '天琴信息网络',
+    '???', '???', '???', '???'
+]
 
 
 class WarehouseService:
@@ -171,6 +179,7 @@ class WarehouseService:
         }
     
     @staticmethod
+    @transactional
     async def compress_kusa(userId: int, adv_amount: int) -> Dict[str, Any]:
         """草压缩"""
         base_exist = await itemDB.getItemAmount(userId, '草压缩基地')
@@ -223,32 +232,28 @@ class WarehouseService:
             return {'success': False, 'error': 'SELF_TRANSFER', 'message': '不能转让给自己'}
 
         # 检查转让者草是否足够，扣减与入账在同一事务内完成
-        # 注意：事务块内不能直接 return（会走 commit 而非回滚），失败须抛异常触发回滚
-        class _Rollback(Exception):
-            def __init__(self, result):
-                self.result = result
-
+        # 注意：事务块内不能直接 return（会走 commit 而非回滚），失败须抛 BizError 触发回滚
         from tortoise.transactions import in_transaction
         try:
             async with in_transaction():
                 if not await baseDB.deductKusa(userId, amount):
-                    raise _Rollback({'success': False, 'error': 'INSUFFICIENT_KUSA', 'message': '草不足'})
+                    raise BizError('INSUFFICIENT_KUSA', '草不足')
 
                 if not await baseDB.changeKusa(target_userId, amount):
                     # 目标用户没有生草账户（KusaBase 行不存在），扣减须回滚
-                    raise _Rollback({'success': False, 'error': 'TARGET_NOT_FOUND', 'message': '对方没有生草账户'})
-        except _Rollback as e:
-            return e.result
-        
-        # 记录转让（同时记录双方，供收款方在 Web 端查询确认）
-        # 不再写入 TradeRecord：TradeRecord 仅记录发起方的物品/草收付用于统计，转让改由 TransferRecord 承载
-        await baseDB.setTransferRecord(
-            fromUserId=userId,
-            toUserId=target_userId,
-            tradeType='草',
-            itemName=None,
-            amount=amount
-        )
+                    raise BizError('TARGET_NOT_FOUND', '对方没有生草账户')
+
+                # 记录转让（同时记录双方，供收款方在 Web 端查询确认）
+                # 不再写入 TradeRecord：TradeRecord 仅记录发起方的物品/草收付用于统计，转让改由 TransferRecord 承载
+                await baseDB.setTransferRecord(
+                    fromUserId=userId,
+                    toUserId=target_userId,
+                    tradeType='草',
+                    itemName=None,
+                    amount=amount
+                )
+        except BizError as exc:
+            return {'success': False, 'error': exc.code, 'message': exc.message, 'errorMsg': exc.message}
         
         return {
             'success': True,
@@ -403,27 +408,37 @@ class WarehouseService:
             ]
     
     @staticmethod
+    @transactional
     async def upgrade_vip(userId: int) -> Dict[str, Any]:
         """VIP升级"""
         user = await baseDB.getKusaUser(userId)
         if not user:
-            return {'success': False, 'error': 'USER_NOT_FOUND'}
-        
+            return {'success': False, 'error': 'USER_NOT_FOUND', 'message': '用户不存在'}
+
         currentLevel = user.vipLevel
         if currentLevel >= 4:
-            return {'success': False, 'error': '请使用进阶升级功能'}
-        
+            return {
+                'success': False,
+                'error': 'VIP_LEVEL_EXCEEDED',
+                'message': '你已经是后浪信息员了，不能使用本指令提升信息员等级！如果需要进一步升级，请使用"!进阶信息员升级"。'
+            }
+
         newLevel = currentLevel + 1
         costKusa = 50 * (10 ** newLevel)
-        
-        if not await baseDB.deductKusa(userId, costKusa):
-            return {'success': False, 'error': f'草不足，需要{costKusa}草'}
 
-        await baseDB.setKusaUserVipLevel(userId, newLevel)
-        
+        if not await baseDB.upgradeVipIfCurrent(userId, currentLevel, costKusa):
+            latest = await baseDB.getKusaUser(userId)
+            if latest and latest.vipLevel != currentLevel:
+                return {'success': False, 'error': 'VIP_UPGRADE_CONFLICT', 'message': '升级失败，请重试'}
+            return {
+                'success': False,
+                'error': 'INSUFFICIENT_KUSA',
+                'message': f'成为{VIP_TITLE_NAMES[newLevel]}需要消耗{costKusa}草，你的草不足'
+            }
+
         await baseDB.setTradeRecord(
             userId=userId,
-            tradeType='web信息员升级',
+            tradeType='信息员升级',
             gainItemName=f'VIP等级{newLevel}',
             gainItemAmount=1,
             costItemName='草',
@@ -438,30 +453,40 @@ class WarehouseService:
         }
     
     @staticmethod
+    @transactional
     async def advanced_upgrade_vip(userId: int) -> Dict[str, Any]:
         """VIP进阶升级"""
         user = await baseDB.getKusaUser(userId)
         if not user:
-            return {'success': False, 'error': 'USER_NOT_FOUND'}
-        
+            return {'success': False, 'error': 'USER_NOT_FOUND', 'message': '用户不存在'}
+
         currentLevel = user.vipLevel
         if currentLevel < 4:
-            return {'success': False, 'error': '请先升级到Lv4'}
-        
+            return {
+                'success': False,
+                'error': 'VIP_LEVEL_NOT_ENOUGH',
+                'message': '你还不是后浪信息员，不能使用本指令提升信息员等级！如果需要升级，请使用"!信息员升级"。'
+            }
+
         if currentLevel >= 8:
-            return {'success': False, 'error': '已达到最高VIP等级'}
-        
+            return {'success': False, 'error': 'VIP_MAX_LEVEL', 'message': '你已经是当前最高级的信息员了！'}
+
         newLevel = currentLevel + 1
         costAdvPoint = 10 ** (newLevel - 4)
-        
-        if not await baseDB.deductKusa(userId, costAdvPoint, type='advKusa'):
-            return {'success': False, 'error': f'草之精华不足，需要{costAdvPoint}草之精华'}
 
-        await baseDB.setKusaUserVipLevel(userId, newLevel)
-        
+        if not await baseDB.upgradeVipIfCurrent(userId, currentLevel, costAdvPoint, type='advKusa'):
+            latest = await baseDB.getKusaUser(userId)
+            if latest and latest.vipLevel != currentLevel:
+                return {'success': False, 'error': 'VIP_UPGRADE_CONFLICT', 'message': '升级失败，请重试'}
+            return {
+                'success': False,
+                'error': 'INSUFFICIENT_ADV_KUSA',
+                'message': f'成为{VIP_TITLE_NAMES[newLevel]}需要消耗{costAdvPoint}个草之精华，你的草之精华不足'
+            }
+
         await baseDB.setTradeRecord(
             userId=userId,
-            tradeType='web进阶信息员升级',
+            tradeType='进阶信息员升级',
             gainItemName=f'VIP等级{newLevel}',
             gainItemAmount=1,
             costItemName='草之精华',

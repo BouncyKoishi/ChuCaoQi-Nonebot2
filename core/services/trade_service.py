@@ -3,8 +3,10 @@
 从 kusa_base.py 提取的纯业务逻辑（buying/selling/item_charging）
 不依赖任何 bot 基础设施，仅依赖 core.db 和 core.config
 """
+from core.services.transaction import transactional_bool
 
 
+@transactional_bool
 async def buying(
     userId: int,
     item_name_buying: str,
@@ -47,6 +49,7 @@ async def buying(
     return True
 
 
+@transactional_bool
 async def selling(
     userId: int,
     item_name_selling: str,
@@ -88,6 +91,7 @@ async def selling(
     return True
 
 
+@transactional_bool
 async def item_charging(
     userId: int,
     item_name_gain: str,

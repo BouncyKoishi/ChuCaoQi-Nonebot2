@@ -19,6 +19,7 @@ import core.db.kusa_item as itemDB
 import core.db.user as user_db
 
 from core.utils import intToRomanNum
+from core.services.transaction import BizError, transactional
 
 
 def _get_chain_length_str(chain_str: str):
@@ -262,6 +263,7 @@ class FarmService:
         return field, soil_saver_on, None
     
     @staticmethod
+    @transactional
     async def start_planting(userId: int, kusa_type: Optional[str] = None, overload: bool = False, force: bool = False) -> Dict[str, Any]:
         """开始生草
         
@@ -423,12 +425,16 @@ class FarmService:
         }
     
     @staticmethod
+    @transactional
     async def pray_for_divine(userId: int) -> Dict[str, Any]:
         """神灵祈愿：模拟反复"生草+除草"，直到种出神灵草或无法再消耗承载力为止
 
         只在内存里做草种判定的随机模拟，并累计失败轮次会消耗的资源；
         不逐次真实生草/除草，避免过重开销与对正常生草流、其它道具的干扰。
         成功时只真正种下一次神灵草（走 start_planting 的 force 钩子）。
+
+        注意：失败轮（PRAY_FAILED / PRAY_LIMIT）按业务意图保留已模拟的承载力与道具扣减，
+        这些分支必须直接 ``return`` 而不能改抛 ``BizError``，否则会触发回滚并静默退款。
         """
         MAX_ROLLS = 100
 
@@ -529,12 +535,12 @@ class FarmService:
         if success:
             plant_result = await FarmService.start_planting(userId, kusa_type='神灵草', force=True)
             if not plant_result['success']:
-                return {
-                    'success': False,
-                    'error': plant_result.get('error', 'PLANT_FAILED'),
-                    'errorMsg': plant_result.get('errorMsg', '祈愿成功但种植失败'),
-                    'rolls': rolls
-                }
+                # 失败轮的资源已在事务内扣除，必须抛出以整体回滚
+                raise BizError(
+                    plant_result.get('error', 'PLANT_FAILED'),
+                    plant_result.get('errorMsg', '祈愿成功但种植失败'),
+                    errorMsg=plant_result.get('errorMsg', '祈愿成功但种植失败'),
+                )
             # 祈愿次数一并放入 data（前端拦截器会解包 data，顶层 rolls 会被丢弃）
             plant_data = plant_result['data']
             plant_data['prayRolls'] = rolls
@@ -555,6 +561,7 @@ class FarmService:
             }
     
     @staticmethod
+    @transactional
     async def weed(userId: int) -> Dict[str, Any]:
         """除草（主动清除正在生长的草，不获得产物）"""
         field = await fieldDB.getKusaField(userId)

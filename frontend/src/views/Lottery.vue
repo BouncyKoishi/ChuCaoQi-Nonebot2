@@ -586,13 +586,13 @@ const addItem = async () => {
     refreshStorage()
     loadMyItems()
   } catch (error: any) {
-    if (error.message === 'EXIST') {
+    if (error.code === 'EXIST') {
       ElMessage.error('物品名已存在')
-    } else if (error.message === 'INSUFFICIENT_KUSA') {
+    } else if (error.code === 'INSUFFICIENT_KUSA') {
       ElMessage.error('草不足')
-    } else if (error.message === 'MODERATION_FAILED') {
+    } else if (error.code === 'MODERATION_FAILED') {
       ElMessage.error('内容审核未通过，请修改后重试')
-    } else if (error.message === 'MODERATION_API_ERROR') {
+    } else if (error.code === 'MODERATION_API_ERROR') {
       ElMessage.error('内容审核功能异常，暂时无法新增物品')
     } else {
       ElMessage.error(error.message || '添加失败')
@@ -626,9 +626,9 @@ const updateItem = async () => {
     showEditDialog.value = false
     loadMyItems()
   } catch (error: any) {
-    if (error.message === 'MODERATION_FAILED') {
+    if (error.code === 'MODERATION_FAILED') {
       ElMessage.error('内容审核未通过，请修改后重试')
-    } else if (error.message === 'MODERATION_API_ERROR') {
+    } else if (error.code === 'MODERATION_API_ERROR') {
       ElMessage.error('内容审核功能异常，暂时无法修改物品')
     } else {
       ElMessage.error(error.message || '修改失败')

@@ -18,7 +18,7 @@ def get_now():
 
 # ===== KusaUser 相关操作 =====
 
-async def createKusaUser(userId):
+async def createKusaUser(userId, touchLastUseTime: bool = True):
     """创建生草系统用户
 
     官机账号未完成身份绑定前不创建生草账号（0 资源），
@@ -43,7 +43,9 @@ async def createKusaUser(userId):
     else:
         # 仅更新最近使用时间：整行 save() 会把注册时读到的旧快照写回，
         # 并发场景下会覆盖同一事件里刚改好的 name / title
-        await KusaBase.filter(user_id=userId).update(lastUseTime=get_now())
+        # 已存在账号的登录路径不需要最近使用时间时传 False，避免每条消息都写库
+        if touchLastUseTime:
+            await KusaBase.filter(user_id=userId).update(lastUseTime=get_now())
 
 
 async def getNameListByKusaUserId(userIdList):
@@ -83,9 +85,12 @@ async def clearKusaUserTitleIfMatches(userId, title):
     return affected > 0
 
 
-async def setKusaUserVipLevel(userId, vipLevel):
-    """设置用户VIP等级（仅更新 vipLevel 列）"""
-    affected = await KusaBase.filter(user_id=userId).update(vipLevel=vipLevel)
+async def upgradeVipIfCurrent(userId, currentLevel, cost, type='kusa'):
+    """仅当等级仍为 currentLevel 且资源足够时，同一条语句完成扣费与升级"""
+    field = 'advKusa' if type == 'advKusa' else 'kusa'
+    affected = await KusaBase.filter(
+        user_id=userId, vipLevel=currentLevel, **{f'{field}__gte': cost}
+    ).update(**{field: F(field) - cost}, vipLevel=currentLevel + 1)
     return affected > 0
 
 

@@ -5,16 +5,13 @@
 
 from typing import Optional
 from tortoise.transactions import in_transaction
-from core.db.models import UnifiedUser, KusaBase, KusaField
+from core.db.models import UnifiedUser
 from core.db import user as user_db
+import core.db.kusa_system as base_db
 import hashlib
 import secrets
 import string
 import datetime
-
-
-def get_now():
-    return datetime.datetime.now().astimezone()
 
 
 def generate_friend_code(real_qq: str) -> str:
@@ -42,15 +39,9 @@ async def get_unified_user_by_id(userId: int) -> Optional[UnifiedUser]:
 
 
 async def create_unified_user_for_onebot(realQQ: str) -> UnifiedUser:
-    unified_user, created = await UnifiedUser.get_or_create(realQQ=realQQ)
-    
-    existing_kusa_base = await KusaBase.filter(user_id=unified_user.id).first()
-    if not existing_kusa_base:
-        await KusaBase.create(user=unified_user, kusa=10000, lastUseTime=get_now())
-        await KusaField.create(user=unified_user)
-        from core.db.kusa_item import changeItemAmount
-        await changeItemAmount(unified_user.id, "草地", 1)
-    
+    async with in_transaction():
+        unified_user = await user_db.createUnifiedUserForOnebot(realQQ)
+        await base_db.createKusaUser(unified_user.id, touchLastUseTime=False)
     return unified_user
 
 
@@ -82,14 +73,6 @@ async def get_user_id_by_event(event) -> Optional[int]:
     return None
 
 
-async def bind_platform_identity(
-    unified_user: UnifiedUser,
-    platform: str,
-    platform_id: str
-) -> bool:
-    return await user_db.bindPlatformIdentity(unified_user, platform, platform_id)
-
-
 async def generate_web_token(unified_user: UnifiedUser) -> str:
     alphabet = string.ascii_letters + string.digits
     token = 'kusa_' + ''.join(secrets.choice(alphabet) for _ in range(32))
@@ -117,7 +100,8 @@ async def reset_web_token(unified_user: UnifiedUser) -> str:
 
 
 async def delete_user_data(userId: int):
-    await user_db.deleteUserOwnedData(userId)
+    async with in_transaction():
+        await user_db.deleteUserOwnedData(userId)
 
 
 # ===== 群映射 =====
@@ -324,12 +308,12 @@ async def _apply_bind_request(request) -> dict:
     bind_type = request.bindType
 
     if bind_type == 'new':
-        if source.realQQ:
-            return {'success': False, 'error': '当前账号已绑定 QQ，绑定信息已失效'}
         if target_user and target_user.id != source.id:
             return {'success': False, 'error': '目标 QQ 已被其他账号使用'}
+        affected = await user_db.updateRealQQIfExpected(source.id, target_qq, oldRealQQ=None)
+        if affected == 0:
+            return {'success': False, 'error': '当前账号已绑定 QQ，绑定信息已失效'}
         source.realQQ = target_qq
-        await user_db.saveUnifiedUser(source, ['realQQ'])
         from core.db import kusa_system
         await kusa_system.createKusaUser(source.id)
         return {'success': True, 'userId': source.id, 'bindType': bind_type}
@@ -357,8 +341,10 @@ async def _apply_bind_request(request) -> dict:
             return {'success': True, 'userId': source.id, 'bindType': bind_type}
         if target_user and target_user.id != source.id:
             return {'success': False, 'error': '目标 QQ 已被其他账号使用'}
+        affected = await user_db.updateRealQQIfExpected(source.id, target_qq, oldRealQQ=source.realQQ)
+        if affected == 0:
+            return {'success': False, 'error': '绑定信息已变更，请重试'}
         source.realQQ = target_qq
-        await user_db.saveUnifiedUser(source, ['realQQ'])
         return {'success': True, 'userId': source.id, 'bindType': bind_type}
 
     return {'success': False, 'error': '未知的绑定类型'}
@@ -376,13 +362,19 @@ async def approve_bind_request(request_id: int, approve: bool) -> dict:
         return {'success': False, 'error': '该绑定信息已处理'}
 
     if not approve:
-        await user_db.updateIdentityBindRequest(request, 'rejected')
+        affected = await user_db.updateIdentityBindRequest(request, 'rejected', require_pending=True)
+        if affected == 0:
+            return {'success': False, 'error': '该绑定信息已处理'}
         return {'success': True, 'status': 'rejected', 'requestId': request.id}
 
     async with in_transaction():
+        # 条件更新抢占处理权，避免双击导致同一申请被重复合并
+        affected = await user_db.updateIdentityBindRequest(request, 'approved', require_pending=True)
+        if affected == 0:
+            return {'success': False, 'error': '该绑定信息已处理'}
+
         result = await _apply_bind_request(request)
         if result.get('success'):
-            await user_db.updateIdentityBindRequest(request, 'approved')
             others = await user_db.getPendingBindRequestsByTargetQQ(request.targetQQ)
             for other in others:
                 if other.id != request.id:

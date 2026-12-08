@@ -117,7 +117,10 @@ async def global_exception_handler(request: Request, exc: Exception):
         status_code=500,
         content={
             "success": False,
-            "error": f"服务器错误: {type(exc).__name__}",
+            "error": "INTERNAL",
+            "message": "操作失败，请稍后重试",
+            "errorMsg": "操作失败，请稍后重试",
+            "internal": True,
             "detail": str(exc) if len(str(exc)) < 200 else str(exc)[:200]
         }
     )

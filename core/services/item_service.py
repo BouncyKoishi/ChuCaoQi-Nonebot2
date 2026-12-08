@@ -13,6 +13,7 @@ import core.db.kusa_system as baseDB
 import core.db.kusa_item as itemDB
 import core.db.user as user_db
 from core.db.models import UnifiedUser
+from core.services.transaction import transactional
 
 
 class ItemService:
@@ -48,15 +49,14 @@ class ItemService:
         async with in_transaction():
             await itemDB.changeItemAmount(from_user_id, item_name, -amount)
             await itemDB.changeItemAmount(to_user_id, item_name, amount)
-
-        # 转让同时记录双方，供收款方在 Web 端查询确认；不再写入 TradeRecord（其仅记录发起方收付，用于统计）
-        await baseDB.setTransferRecord(
-            fromUserId=from_user_id,
-            toUserId=to_user_id,
-            tradeType='物品',
-            itemName=item_name,
-            amount=amount
-        )
+            # 转让同时记录双方，供收款方在 Web 端查询确认；不再写入 TradeRecord（其仅记录发起方收付，用于统计）
+            await baseDB.setTransferRecord(
+                fromUserId=from_user_id,
+                toUserId=to_user_id,
+                tradeType='物品',
+                itemName=item_name,
+                amount=amount
+            )
 
         return {
             'success': True,
@@ -92,6 +92,7 @@ class ItemService:
         return await user_db.getUnifiedUser(user_id)
 
     @staticmethod
+    @transactional
     async def buy_item(userId: int, item_name: str, amount: int) -> Dict[str, Any]:
         """购买物品"""
         if item_name == '生草工厂':
@@ -143,11 +144,6 @@ class ItemService:
             success = await item_charging(userId, item_name, amount, '自动化核心', total_price, '商店(买)')
             if not success:
                 return {'success': False, 'error': 'INSUFFICIENT_AUTO_CORE', 'message': '自动化核心不足'}
-            await baseDB.setTradeRecord(
-                userId=userId, tradeType='商店(买)',
-                gainItemName=item_name, gainItemAmount=amount,
-                costItemName=price_type, costItemAmount=total_price
-            )
             if amount == 1:
                 message = f'购买成功！购买了{item_name}。消耗了{total_price}{price_type}。'
             else:
@@ -185,6 +181,7 @@ class ItemService:
         }
 
     @staticmethod
+    @transactional
     async def sell_item(userId: int, item_name: str, amount: int) -> Dict[str, Any]:
         """出售物品"""
         item = await itemDB.getItem(item_name)
@@ -308,6 +305,7 @@ class ItemService:
         return items
 
     @staticmethod
+    @transactional
     async def compose_ticket(userId: int, target: str, amount: int) -> Dict[str, Any]:
         """
         合成奖券

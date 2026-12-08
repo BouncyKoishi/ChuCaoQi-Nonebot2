@@ -8,6 +8,7 @@ import math
 import random
 from typing import Dict, Any, Optional
 from datetime import datetime
+from tortoise.transactions import in_transaction
 
 
 import core.db.kusa_system as baseDB
@@ -380,37 +381,46 @@ class GMarketService:
         """
         卖出所有G
 
+        加草、清空持仓与流水在同一事务内完成，
+        避免“已加草但未清 G”导致周期重置时重复兑换。
+
         Returns:
             获得的总草数量
+
+        Raises:
+            RuntimeError: 用户没有生草账户（KusaBase 行不存在）时抛出，
+                由调用方事务回滚，避免清空 G 却未入账。
         """
-        holdings = await GMarketService.get_all_holdings(userId)
+        async with in_transaction():
+            holdings = await GMarketService.get_all_holdings(userId)
 
-        amounts = [
-            holdings['东'],
-            holdings['南'],
-            holdings['北'],
-            holdings['珠'],
-            holdings['深']
-        ]
-        values = [g_values.eastValue, g_values.southValue, g_values.northValue, g_values.zhuhaiValue, g_values.shenzhenValue]
-        areas = ['东校区', '南校区', '北校区', '珠海校区', '深圳校区']
+            amounts = [
+                holdings['东'],
+                holdings['南'],
+                holdings['北'],
+                holdings['珠'],
+                holdings['深']
+            ]
+            values = [g_values.eastValue, g_values.southValue, g_values.northValue, g_values.zhuhaiValue, g_values.shenzhenValue]
+            areas = ['东校区', '南校区', '北校区', '珠海校区', '深圳校区']
 
-        all_kusa = int(sum(amount * value for amount, value in zip(amounts, values)) * (1 - 0.0005))
+            all_kusa = int(sum(amount * value for amount, value in zip(amounts, values)) * (1 - 0.0005))
 
-        await baseDB.changeKusa(userId, all_kusa)
+            if not await baseDB.changeKusa(userId, all_kusa):
+                raise RuntimeError('用户没有生草账户，G兑换未入账')
 
-        await itemDB.cleanAllG(userId)
+            await itemDB.cleanAllG(userId)
 
-        for amount, area, value in zip(amounts, areas, values):
-            if amount > 0:
-                kusa_amount = math.ceil(amount * value * (1 - 0.0005))
-                await baseDB.setTradeRecord(
-                    userId=userId, tradeType='G市(卖)',
-                    gainItemName='草', gainItemAmount=kusa_amount,
-                    costItemName=f'G({area})', costItemAmount=amount
-                )
+            for amount, area, value in zip(amounts, areas, values):
+                if amount > 0:
+                    kusa_amount = math.ceil(amount * value * (1 - 0.0005))
+                    await baseDB.setTradeRecord(
+                        userId=userId, tradeType='G市(卖)',
+                        gainItemName='草', gainItemAmount=kusa_amount,
+                        costItemName=f'G({area})', costItemAmount=amount
+                    )
 
-        return all_kusa
+            return all_kusa
 
     @staticmethod
     async def get_trade_summary(userId: int) -> Dict[str, Any]:
@@ -608,7 +618,8 @@ class GMarketService:
             create_g_amount = int(create_g_amount)
         
         g_type = GMarketService.AREA_MAP[school_name][0]
-        await itemDB.changeItemAmount(userId, g_type, create_g_amount)
+        if not await itemDB.changeItemAmount(userId, g_type, create_g_amount):
+            return {'success': False, 'message': f'G条目{g_type}不存在，创造G未入账'}
         
         return {
             'success': True,

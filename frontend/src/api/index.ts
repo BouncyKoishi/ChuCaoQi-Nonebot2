@@ -44,7 +44,12 @@ http.interceptors.response.use(
     if (data && typeof data === 'object') {
       if ('success' in data) {
         if (!data.success) {
-          const error = new Error(data.error || '请求失败') as Error & { response?: AxiosResponse }
+          const error = new Error(data.message || data.error || '请求失败') as Error & { response?: AxiosResponse; internal?: boolean }
+          if (data.internal) {
+            error.name = 'InternalError'
+            error.internal = true
+          }
+          ;(error as any).code = data.error
           error.response = response
           throw error
         }
@@ -59,6 +64,12 @@ http.interceptors.response.use(
     console.error('API Error:', error)
     console.error('Error response:', error.response)
     console.error('Error data:', error.response?.data)
+    const data = error.response?.data
+    if (data?.internal) {
+      error.name = 'InternalError'
+      ;(error as any).internal = true
+      ;(error as any).code = data.error
+    }
     return Promise.reject(error)
   }
 )

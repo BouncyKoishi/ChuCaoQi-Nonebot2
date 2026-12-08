@@ -14,6 +14,7 @@ import core.db.kusa_system as baseDB
 import core.db.draw_item as drawItemDB
 import core.db.kusa_item as itemDB
 from core.services.chat_service import ChatService
+from core.services.transaction import transactional
 
 
 class LotteryService:
@@ -97,6 +98,7 @@ class LotteryService:
         return {'banned': False, 'items': items}
 
     @staticmethod
+    @transactional
     async def draw_ten_full(userId: int, base_level: int = 0, pool_name: Optional[str] = None) -> Dict[str, Any]:
         """
         完整的十连抽流程（包含券检查和扣减）

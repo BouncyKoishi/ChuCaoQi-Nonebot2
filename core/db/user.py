@@ -148,32 +148,20 @@ async def updateUnifiedUserWebToken(user: UnifiedUser, token: Optional[str]) -> 
     await user.save(update_fields=['webToken', 'webTokenCreatedAt', 'updatedAt'])
 
 
-async def bindPlatformIdentity(user: UnifiedUser, platform: str, platform_id: str) -> bool:
-    """
-    绑定平台身份
+async def updateRealQQIfExpected(userId: int, newRealQQ: str, oldRealQQ: Optional[str] = None) -> int:
+    """条件更新 realQQ，返回受影响行数
 
-    Args:
-        user: UnifiedUser对象
-        platform: 平台类型，"onebot" 或 "qqbot"
-        platform_id: 平台用户ID
-
-    Returns:
-        bool: 绑定成功返回True，失败返回False
+    oldRealQQ 为 None 表示仅当账号尚未绑定 QQ 时才写入；否则仅当当前值等于 oldRealQQ 时写入。
     """
-    if platform == "onebot":
-        if user.realQQ and user.realQQ != platform_id:
-            return False
-        user.realQQ = platform_id
-        await user.save(update_fields=['realQQ', 'updatedAt'])
-    elif platform == "qqbot":
-        if user.qqbotOpenid and user.qqbotOpenid != platform_id:
-            return False
-        user.qqbotOpenid = platform_id
-        await user.save(update_fields=['qqbotOpenid', 'updatedAt'])
+    query = UnifiedUser.filter(id=userId)
+    if oldRealQQ is None:
+        query = query.filter(realQQ__isnull=True)
     else:
-        return False
-
-    return True
+        query = query.filter(realQQ=oldRealQQ)
+    return await query.update(
+        realQQ=newRealQQ,
+        updatedAt=datetime.datetime.now().astimezone(),
+    )
 
 
 # ===== 删除类函数 =====
@@ -266,11 +254,21 @@ async def updateIdentityBindRequest(
     request: IdentityBindRequest,
     status: str,
     note: Optional[str] = None,
-) -> None:
-    request.status = status
-    request.note = note
-    request.reviewedAt = datetime.datetime.now().astimezone()
-    await request.save()
+    require_pending: bool = False,
+) -> int:
+    """更新绑定申请状态，返回受影响行数
+
+    require_pending=True 时仅在仍为 pending 时更新，用于抢占处理权；
+    返回 0 表示该申请已被其它请求处理。
+    """
+    query = IdentityBindRequest.filter(id=request.id)
+    if require_pending:
+        query = query.filter(status='pending')
+    return await query.update(
+        status=status,
+        note=note,
+        reviewedAt=datetime.datetime.now().astimezone(),
+    )
 
 
 # ===== 身份字段（realQQ / qqbotOpenid）=====

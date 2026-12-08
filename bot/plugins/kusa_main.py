@@ -23,6 +23,7 @@ import core.db.user as user_db
 from utils import convertNumStrToInt, parse_transfer_target_args
 from kusa_base import plugin_config, send_private_msg, send_group_msg
 from core.services import WarehouseService
+from core.services.warehouse_service import VIP_TITLE_NAMES
 from multi_platform import send_finish, get_current_platform, push_main_group_at
 from platform_context import Ctx
 from . import scheduler
@@ -42,12 +43,6 @@ class KusaEnvelopeInfo:
     maxGot: int
     maxUserId: int
 
-
-vip_title_names = [
-    '用户', '信息员', '高级信息员', '特级信息员', '后浪信息员',
-    '天琴信息员', '天琴信息节点', '天琴信息矩阵', '天琴信息网络',
-    '???', '???', '???', '???'
-]
 
 kusa_envelope_dict: Dict[str, KusaEnvelopeInfo] = {}
 
@@ -178,7 +173,7 @@ async def handle_warehouse(ctx: Ctx, args: Message = CommandArg()):
         donate_amount = await base_db.getDonateAmount(user_id)
         output = f'感谢您，生草系统的捐助者!\n' if donate_amount else ''
         output += f"Lv{user['vipLevel']} " if user['vipLevel'] else ''
-        output += f"{user['title']} " if user['title'] else f"{vip_title_names[user['vipLevel']]} "
+        output += f"{user['title']} " if user['title'] else f"{VIP_TITLE_NAMES[user['vipLevel']]} "
         user_name = user['name'] if user['name'] else ctx.nickname
         user_qq = await user_db.getRealQQByUserId(user_id)
         output += f"{user_name}({user_qq or user_id})\n"
@@ -667,30 +662,15 @@ vip_upgrade_cmd = on_command("信息员升级", priority=5, block=True)
 async def handle_vip_upgrade(ctx: Ctx):
     """处理信息员升级命令"""
     user_id = await ctx.get_user_id(auto_create=True)
-    user = await base_db.getKusaUser(user_id)
+    result = await WarehouseService.upgrade_vip(user_id)
 
-    if user.vipLevel >= 4:
-        await send_finish(vip_upgrade_cmd,
-            '你已经是后浪信息员了，不能使用本指令提升信息员等级！如果需要进一步升级，请使用"!进阶信息员升级"。'
-        )
-        return
-
-    new_level = user.vipLevel + 1
-    cost_kusa = 50 * (10 ** new_level)
-
-    if await base_db.deductKusa(user_id, cost_kusa):
-        await base_db.setKusaUserVipLevel(user_id, new_level)
-        await base_db.setTradeRecord(
-            userId=user_id,
-            tradeType='信息员升级',
-            gainItemName=f'VIP等级{new_level}',
-            gainItemAmount=1,
-            costItemName='草',
-            costItemAmount=cost_kusa
-        )
-        await send_finish(vip_upgrade_cmd, f'获取成功！你成为了{vip_title_names[new_level]}！')
+    if result['success']:
+        await send_finish(vip_upgrade_cmd, f"获取成功！你成为了{VIP_TITLE_NAMES[result['newLevel']]}！")
     else:
-        await send_finish(vip_upgrade_cmd, f'成为{vip_title_names[new_level]}需要消耗{cost_kusa}草，你不够草^ ^')
+        message = result.get('message') or result.get('errorMsg') or '升级失败'
+        if result.get('error') in ('INSUFFICIENT_KUSA', 'INSUFFICIENT_ADV_KUSA'):
+            message += '^ ^'
+        await send_finish(vip_upgrade_cmd, message)
 
 
 vip_upgrade_2_cmd = on_command("进阶信息员升级", priority=5, block=True)
@@ -699,35 +679,15 @@ vip_upgrade_2_cmd = on_command("进阶信息员升级", priority=5, block=True)
 async def handle_vip_upgrade_2(ctx: Ctx):
     """处理进阶信息员升级命令"""
     user_id = await ctx.get_user_id(auto_create=True)
-    user = await base_db.getKusaUser(user_id)
+    result = await WarehouseService.advanced_upgrade_vip(user_id)
 
-    if user.vipLevel < 4:
-        await send_finish(vip_upgrade_2_cmd,
-            '你还不是后浪信息员，不能使用本指令提升信息员等级！如果需要升级，请使用"!信息员升级"。'
-        )
-        return
-    if user.vipLevel >= 8:
-        await send_finish(vip_upgrade_2_cmd, '你已经是当前最高级的信息员了！')
-        return
-
-    new_level = user.vipLevel + 1
-    cost_adv_point = 10 ** (new_level - 4)
-
-    if await base_db.deductKusa(user_id, cost_adv_point, type='advKusa'):
-        await base_db.setKusaUserVipLevel(user_id, new_level)
-        await base_db.setTradeRecord(
-            userId=user_id,
-            tradeType='进阶信息员升级',
-            gainItemName=f'VIP等级{new_level}',
-            gainItemAmount=1,
-            costItemName='草之精华',
-            costItemAmount=cost_adv_point
-        )
-        await send_finish(vip_upgrade_2_cmd, f'获取成功！你成为了{vip_title_names[new_level]}！')
+    if result['success']:
+        await send_finish(vip_upgrade_2_cmd, f"获取成功！你成为了{VIP_TITLE_NAMES[result['newLevel']]}！")
     else:
-        await send_finish(vip_upgrade_2_cmd,
-            f'成为{vip_title_names[new_level]}需要消耗{cost_adv_point}个草之精华，你的草之精华不够^ ^'
-        )
+        message = result.get('message') or result.get('errorMsg') or '升级失败'
+        if result.get('error') in ('INSUFFICIENT_KUSA', 'INSUFFICIENT_ADV_KUSA'):
+            message += '^ ^'
+        await send_finish(vip_upgrade_2_cmd, message)
 
 
 if scheduler:
