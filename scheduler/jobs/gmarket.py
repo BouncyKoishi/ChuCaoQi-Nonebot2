@@ -48,34 +48,63 @@ async def g_change():
 
 
 async def g_reset():
-    """G周期重置（重置日 23:45）：全用户 G 自动兑换草、扭秤装置运作、开启新周期"""
+    """G周期重置（重置日 23:45）：全用户 G 自动兑换草、扭秤装置运作、开启新周期
+
+    按用户事务：单用户失败不影响其余用户。
+    """
     if not GMarketService.reset_date_check():
         return
+
+    from tortoise.transactions import in_transaction
 
     all_users = await base_db.getAllKusaUser()
     g_values = await g_value_db.getLatestGValues()
 
+    success_count = 0
+    failed_count = 0
+
     for user in all_users:
-        all_kusa_from_g = await GMarketService.sell_all_g(user.user_id, g_values)
-        if all_kusa_from_g > 0:
-            logger.info(f'用户{user.user_id}的G已经兑换为{all_kusa_from_g}草')
+        try:
+            async with in_transaction():
+                all_kusa_from_g = await GMarketService.sell_all_g(user.user_id, g_values)
+                creator_result = await GMarketService.process_g_creator(user.user_id)
+            success_count += 1
+            if all_kusa_from_g > 0:
+                logger.info(f'用户{user.user_id}的G已经兑换为{all_kusa_from_g}草')
+            if creator_result['success']:
+                logger.info(f"用户{user.user_id}的扭秤装置已运作，创造了{creator_result['amount']}个{creator_result['area']}G")
+        except Exception:
+            failed_count += 1
+            logger.exception('用户%s的G周期重置失败', user.user_id)
 
-        creator_result = await GMarketService.process_g_creator_v2(user.user_id)
-        if creator_result['success']:
-            logger.info(f"用户{user.user_id}的扭秤装置已运作，创造了{creator_result['amount']}个{creator_result['area']}G")
-
-    new_cycle_values = GMarketService.get_new_cycle_values()
-    await g_value_db.addNewGValue(
-        g_values.cycle + 1, 1,
-        new_cycle_values['east'], new_cycle_values['south'], new_cycle_values['north'],
-        new_cycle_values['zhuhai'], new_cycle_values['shenzhen']
-    )
+    if failed_count == 0:
+        new_cycle_values = GMarketService.get_new_cycle_values()
+        await g_value_db.addNewGValue(
+            g_values.cycle + 1, 1,
+            new_cycle_values['east'], new_cycle_values['south'], new_cycle_values['north'],
+            new_cycle_values['zhuhai'], new_cycle_values['shenzhen']
+        )
 
     main_group = plugin_config.get('group', {}).get('main')
-    await notifier.notify_qq('send_group', {
-        'groupId': main_group,
-        'message': '新的G周期开始了！上个周期的G已经自动兑换为草。'
-    })
+    if failed_count == 0:
+        main_message = '新的G周期开始了！上个周期的G已经自动兑换为草。'
+    elif success_count == 0:
+        main_message = 'G周期重置失败，请联系管理员。'
+    else:
+        main_message = 'G周期重置部分失败，请联系管理员。'
+    await notifier.notify_group(main_group, main_message)
+
+    if failed_count == 0:
+        status = '完成'
+    elif success_count == 0:
+        status = '失败'
+    else:
+        status = '部分失败'
+    log_group = plugin_config.get('group', {}).get('log')
+    log_message = f'G周期重置{status}：成功{success_count}人，失败{failed_count}人'
+    if failed_count:
+        log_message += '，请检查调度日志；本次未推进新周期'
+    await notifier.notify_group(log_group, log_message)
 
 
 def _get_g_values_col_map(g_values_list):

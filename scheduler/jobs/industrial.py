@@ -17,24 +17,34 @@ logger = logging.getLogger("scheduler.jobs.industrial")
 async def daily_industrial():
     """每日工业运作（0:00）"""
     result = await IndustrialService.settle_all_daily()
+    success_count = result.get('successCount', 0)
+    failed_count = result.get('failedCount', 0)
 
     env = plugin_config.get('env', 'dev')
     if env == 'prod':
         main_group = plugin_config.get('group', {}).get('main')
-        await notifier.notify_qq('send_group', {
-            'groupId': main_group,
-            'message': result['signStr']
-        })
+        if failed_count == 0:
+            main_message = result['signStr']
+        elif success_count == 0:
+            main_message = '今日工业结算失败，请联系管理员。'
+        else:
+            main_message = result['signStr'] + '\n部分用户结算失败，请联系管理员。'
+        await notifier.notify_group(main_group, main_message)
 
-    # 运行日志发往日志群
+    # 运行日志发往日志群（带成功/失败人数）
+    if failed_count == 0:
+        status = '完成'
+    elif success_count == 0:
+        status = '失败'
+    else:
+        status = '部分失败'
     log_group = plugin_config.get('group', {}).get('log')
-    if log_group:
-        await notifier.notify_qq('send_group', {
-            'groupId': log_group,
-            'message': '所有每日工业运作完成！'
-        })
+    log_message = f'每日工业结算{status}：成功{success_count}人，失败{failed_count}人'
+    if failed_count:
+        log_message += '，请检查调度日志'
+    await notifier.notify_group(log_group, log_message)
 
-    logger.info('所有每日工业运作完成！')
+    logger.info('每日工业结算%s：成功%s人，失败%s人', status, success_count, failed_count)
 
 
 def register(scheduler):

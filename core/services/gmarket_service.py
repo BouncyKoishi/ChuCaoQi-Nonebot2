@@ -596,12 +596,13 @@ class GMarketService:
         return delta.days % 3 == 0
 
     @staticmethod
-    async def process_g_creator_v2(userId: int) -> Dict[str, Any]:
+    async def process_g_creator(userId: int) -> Dict[str, Any]:
         """
         处理扭秤装置创造G
         
         Returns:
-            {'success': True/False, 'area': '东', 'amount': 100, 'g_type': 'G(东校区)'}
+            成功: {'success': True, 'area': '东', 'amount': 100, 'g_type': 'G(东校区)'}
+            失败: {'success': False, 'message': '...'}（如 G 条目缺失或数量不足）
         """
         g_creator_amount = await itemDB.getItemAmount(userId, '扭秤装置')
         if g_creator_amount <= 0:

@@ -10,7 +10,6 @@ import math
 
 import core.db.kusa_system as base_db
 import core.db.user as user_db
-from kusa_base import send_log, is_super_admin
 from core.services import IndustrialService
 from multi_platform import send_finish
 from platform_context import Ctx
@@ -52,29 +51,5 @@ async def handle_daily_output(ctx: Ctx):
         output_str = output_str[:-1]
 
     await send_finish(daily_output_cmd, output_str)
-
-
-force_industrial_cmd = on_command("强制工业", priority=5, block=True)
-
-@force_industrial_cmd.handle()
-async def handle_force_industrial(ctx: Ctx):
-    """处理强制工业命令（仅超级管理员可用）"""
-    user_id = await ctx.get_user_id(auto_create=True)
-    
-    if not await is_super_admin(user_id):
-        await send_finish(force_industrial_cmd, '你没有权限执行此命令！')
-        return
-    
-    await force_industrial_cmd.send('开始强制执行工业生产...')
-    await daily_industrial()
-    await send_finish(force_industrial_cmd, '工业生产执行完成！')
-
-
-async def daily_industrial():
-    """每日工业运作（供"强制工业"命令调用；定时执行在 scheduler 进程）"""
-    result = await IndustrialService.settle_all_daily()
-    print(result['signStr'])
-    print('所有每日工业运作完成！')
-    await send_log('所有每日工业运作完成！')
 
 

@@ -252,11 +252,13 @@ async def batchChangeItemAmounts(updates):
     
     toCreate = []
     toDelete = []
+    skippedUserIds = set()
     
     for userId, itemName, changeAmount in updates:
         if changeAmount == 0:
             continue
         if itemName not in itemNameToItem:
+            skippedUserIds.add(userId)
             continue
         
         item = itemNameToItem[itemName]
@@ -282,3 +284,5 @@ async def batchChangeItemAmounts(updates):
     if toDelete:
         for storage in toDelete:
             await storage.delete()
+
+    return skippedUserIds

@@ -60,3 +60,10 @@ async def notify_qq(action: str, payload: dict):
         {'token': INTERNAL_API_TOKEN, 'action': action, 'data': payload},
         f'通知bot({action})'
     )
+
+
+async def notify_group(group_id, message: str):
+    """向指定群发送文本消息（失败仅记日志，不阻塞调用方）"""
+    if not group_id:
+        return
+    await notify_qq('send_group', {'groupId': group_id, 'message': message})
