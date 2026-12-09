@@ -4,6 +4,7 @@ from . import user as user_db
 from tortoise import Tortoise
 from tortoise.query_utils import Prefetch
 from tortoise.functions import Sum
+from tortoise.expressions import F
 
 
 async def getItem(itemId):
@@ -94,11 +95,10 @@ async def getItemStorageCount(itemId):
 
 
 async def setItemStorage(userId, itemId):
-    itemStorageData = await getSingleItemStorage(userId, itemId)
-    if itemStorageData:
-        itemStorageData.amount += 1
-        await itemStorageData.save()
-    else:
+    affected = await DrawItemStorage.filter(user_id=userId, item=itemId).update(
+        amount=F('amount') + 1
+    )
+    if not affected:
         item = await getItem(itemId)
         unifiedUser = await user_db.getUnifiedUser(userId)
         await DrawItemStorage.create(user=unifiedUser, item=item, amount=1)

@@ -1,6 +1,7 @@
 import datetime
 from typing import Optional
 from tortoise import Tortoise
+from tortoise.expressions import F
 from .models import KusaField, KusaHistory
 from .kusa_system import get_now
 from . import user as user_db
@@ -61,72 +62,71 @@ async def getAllKusaField(onlyFinished=False, onlySoilNotBest=False):
 
 async def kusaStartGrowing(userId, kusaFinishTs, usingKela, biogasEffect, kusaType, plantCosting, weedCosting,
                            isPrescient, overloadOnHarvest, isMirroring):
-    kusaField = await getKusaField(userId)
-    if kusaField:
-        kusaField.kusaFinishTs = kusaFinishTs
-        kusaField.isUsingKela = usingKela
-        kusaField.isPrescient = isPrescient
-        kusaField.isMirroring = isMirroring
-        kusaField.biogasEffect = biogasEffect
-        kusaField.kusaType = kusaType
-        kusaField.weedCosting = weedCosting
-        kusaField.soilCapacity -= plantCosting
-        kusaField.overloadOnHarvest = overloadOnHarvest
-        kusaField.lastUseTime = get_now()
-        await kusaField.save()
+    affected = await KusaField.filter(user_id=userId).update(
+        kusaFinishTs=kusaFinishTs,
+        isUsingKela=usingKela,
+        isPrescient=isPrescient,
+        isMirroring=isMirroring,
+        biogasEffect=biogasEffect,
+        kusaType=kusaType,
+        weedCosting=weedCosting,
+        soilCapacity=F('soilCapacity') - plantCosting,
+        overloadOnHarvest=overloadOnHarvest,
+        lastUseTime=get_now(),
+    )
+    return affected > 0
 
 
 async def updateKusaResult(userId, kusaResult, advKusaResult):
-    kusaField = await getKusaField(userId)
-    if kusaField:
-        kusaField.kusaResult = kusaResult
-        kusaField.advKusaResult = advKusaResult
-        await kusaField.save()
+    affected = await KusaField.filter(user_id=userId).update(
+        kusaResult=kusaResult,
+        advKusaResult=advKusaResult,
+    )
+    return affected > 0
 
 
 async def updateDefaultKusaType(userId, kusaType):
-    kusaField = await getKusaField(userId)
-    if kusaField:
-        kusaField.defaultKusaType = kusaType
-        await kusaField.save()
+    affected = await KusaField.filter(user_id=userId).update(defaultKusaType=kusaType)
+    return affected > 0
 
 
 async def kusaStopGrowing(field: KusaField, force=False):
+    update_kwargs = dict(
+        weedCosting=0,
+        kusaFinishTs=None,
+        isUsingKela=False,
+        isPrescient=False,
+        isMirroring=False,
+        overloadOnHarvest=False,
+        biogasEffect=1.0,
+        kusaResult=0,
+        advKusaResult=0,
+        kusaType=None,
+        lastUseTime=get_now(),
+    )
     if force:
-        field.soilCapacity -= field.weedCosting
-    field.weedCosting = 0
-    field.kusaFinishTs = None
-    field.isUsingKela = False
-    field.isPrescient = False
-    field.isMirroring = False
-    field.overloadOnHarvest = False
-    field.biogasEffect = 1.0
-    field.kusaResult = 0
-    field.advKusaResult = 0
-    field.kusaType = None
-    field.lastUseTime = get_now()
-    await field.save()
+        update_kwargs['soilCapacity'] = F('soilCapacity') - field.weedCosting
+    affected = await KusaField.filter(user_id=field.user_id).update(**update_kwargs)
+    return affected > 0
 
 
 async def kusaSoilRecover(userId, recoveryAmount=1):
+    affected = await KusaField.filter(user_id=userId).update(
+        soilCapacity=F('soilCapacity') + recoveryAmount
+    )
+    if not affected:
+        return False
+    await KusaField.filter(user_id=userId, soilCapacity__gt=25).update(soilCapacity=25)
     kusaField = await getKusaField(userId)
-    if kusaField:
-        kusaField.soilCapacity += recoveryAmount
-        kusaField.soilCapacity = min(kusaField.soilCapacity, 25)
-        await kusaField.save()
-        if kusaField.soilCapacity == 25:
-            return True
-    return False
+    return bool(kusaField and kusaField.soilCapacity == 25)
 
 
 async def kusaSoilUseUp(userId):
     kusaField = await getKusaField(userId)
-    if kusaField:
-        usedCapacity = kusaField.soilCapacity
-        kusaField.soilCapacity = 0
-        await kusaField.save()
-        return usedCapacity
-    return 0
+    if not kusaField:
+        return 0
+    await KusaField.filter(user_id=userId).update(soilCapacity=0)
+    return kusaField.soilCapacity
 
 
 async def kusaHistoryAdd(field: KusaField):

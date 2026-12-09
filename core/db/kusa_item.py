@@ -80,9 +80,7 @@ async def changeItemAmount(userId, itemName, increaseAmount):
         ).update(amount=F('amount') + increaseAmount)
         if affected == 0:
             raise ValueError("Item amount cannot be negative")
-        storage = await KusaItemStorage.filter(user_id=userId, item=item).first()
-        if storage and storage.amount == 0:
-            await storage.delete()
+        await KusaItemStorage.filter(user_id=userId, item=item, amount__lte=0).delete()
 
     return True
 
@@ -92,11 +90,8 @@ async def changeItemAllowUse(userId, itemName, allowUse):
     if not item:
         return False
 
-    itemStorage = await KusaItemStorage.filter(user_id=userId, item=item).first()
-    if itemStorage:
-        itemStorage.allowUse = allowUse
-        await itemStorage.save()
-        return True
+    affected = await KusaItemStorage.filter(user_id=userId, item=item).update(allowUse=allowUse)
+    return bool(affected)
 
 
 async def updateTimeLimitedItem(userId, itemName, duration, amount=1):
@@ -105,17 +100,22 @@ async def updateTimeLimitedItem(userId, itemName, duration, amount=1):
         return False
     if amount <= 0:
         await removeTimeLimitedItem(userId, itemName)
+        return True
 
-    itemStorage = await KusaItemStorage.filter(user_id=userId, item=item).first()
-    if itemStorage:
-        itemStorage.amount = amount
-        itemStorage.timeLimitTs += duration
-        await itemStorage.save()
-    else:
-        now = datetime.datetime.now().timestamp()
-        timeLimitTs = now + duration
+    now = datetime.datetime.now().timestamp()
+    storage = await KusaItemStorage.filter(user_id=userId, item=item).first()
+    if not storage:
         unifiedUser = await user_db.getUnifiedUser(userId)
-        await KusaItemStorage.create(user=unifiedUser, item=item, amount=amount, timeLimitTs=timeLimitTs)
+        await KusaItemStorage.create(
+            user=unifiedUser, item=item, amount=amount, timeLimitTs=now + duration)
+    elif storage.timeLimitTs is None:
+        # 既有行未设时限时 F('timeLimitTs')+duration 会算出 NULL（永不过期），
+        # 改为按当前时间起算
+        await KusaItemStorage.filter(user_id=userId, item=item).update(
+            amount=amount, timeLimitTs=now + duration)
+    else:
+        await KusaItemStorage.filter(user_id=userId, item=item).update(
+            amount=amount, timeLimitTs=F('timeLimitTs') + duration)
 
     return True
 
@@ -255,38 +255,38 @@ async def batchChangeItemAmounts(updates):
         storageMap[key] = storage
     
     toCreate = []
-    toDelete = []
+    toZero = []
     skippedUserIds = set()
-    
+
     for userId, itemName, changeAmount in updates:
         if changeAmount == 0:
             continue
         if itemName not in itemNameToItem:
             skippedUserIds.add(userId)
             continue
-        
+
         item = itemNameToItem[itemName]
         key = (userId, itemName)
-        
-        if key in storageMap:
-            storage = storageMap[key]
+        storage = storageMap.get(key)
+
+        if storage:
             newAmount = storage.amount + changeAmount
             if newAmount < 0:
+                skippedUserIds.add(userId)
                 continue
+            # 列级累加，避免整行 save 覆盖并发变更的 allowUse/timeLimitTs
+            await KusaItemStorage.filter(user_id=userId, item=item).update(
+                amount=F('amount') + changeAmount)
             storage.amount = newAmount
             if newAmount == 0:
-                toDelete.append(storage)
-            else:
-                await storage.save()
-        else:
-            if changeAmount > 0:
-                unifiedUser = await user_db.getUnifiedUser(userId)
-                toCreate.append(KusaItemStorage(user=unifiedUser, item=item, amount=changeAmount))
-    
+                toZero.append((userId, item))
+        elif changeAmount > 0:
+            unifiedUser = await user_db.getUnifiedUser(userId)
+            toCreate.append(KusaItemStorage(user=unifiedUser, item=item, amount=changeAmount))
+
     if toCreate:
         await KusaItemStorage.bulk_create(toCreate)
-    if toDelete:
-        for storage in toDelete:
-            await storage.delete()
+    for userId, item in toZero:
+        await KusaItemStorage.filter(user_id=userId, item=item, amount__lte=0).delete()
 
     return skippedUserIds
