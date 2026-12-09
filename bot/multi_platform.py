@@ -5,11 +5,13 @@
 """
 
 import asyncio
+import json
 import os
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from nonebot.adapters import Bot, Event, Message
+from nonebot.log import logger
 from nonebot.adapters.onebot.v11 import Event as OneBotV11Event
 from nonebot.adapters.onebot.v11 import MessageEvent as OneBotV11MessageEvent
 from nonebot.adapters.onebot.v11 import Bot as OneBotV11Bot
@@ -208,15 +210,94 @@ def get_current_platform() -> Optional[str]:
 
 # 主群成员在群内的 member_openid（官机 at 必须用群内 openid）
 _main_group_members: Dict[int, str] = {}
+_main_group_members_group: Optional[str] = None
+_main_group_members_loaded = False
+
+
+def _main_group_members_path() -> str:
+    from core.config import DATA_DIR
+
+    return os.path.join(DATA_DIR, 'cache', 'main_group_members.json')
+
+
+def _current_main_group() -> Optional[str]:
+    from core.config import plugin_config
+
+    group_id = plugin_config.get('group', {}).get('main')
+    return str(group_id) if group_id else None
+
+
+def load_main_group_members() -> None:
+    """从 data/cache/main_group_members.json 载入主群成员 openid 缓存
+
+    member_openid 是群维度的，文件中记录的主群与当前配置不一致时整份丢弃，
+    避免用旧群的 openid 去 at。文件缺失或损坏时按空缓存处理，不影响启动。
+    """
+    global _main_group_members, _main_group_members_group, _main_group_members_loaded
+
+    _main_group_members = {}
+    _main_group_members_group = _current_main_group()
+    _main_group_members_loaded = True
+
+    path = _main_group_members_path()
+    if not os.path.isfile(path):
+        return
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except Exception as e:
+        logger.warning(f'主群成员缓存读取失败，按空缓存处理: {e}')
+        return
+
+    if not isinstance(data, dict) or data.get('group') != _main_group_members_group:
+        return
+    members = data.get('members')
+    if not isinstance(members, dict):
+        return
+    for key, value in members.items():
+        try:
+            user_id = int(key)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(value, str) and value:
+            _main_group_members[user_id] = value
+
+
+def _ensure_main_group_members_loaded() -> None:
+    if not _main_group_members_loaded:
+        load_main_group_members()
+
+
+def _persist_main_group_members() -> None:
+    """原子写入主群成员缓存：先写临时文件再 os.replace，避免半截 JSON"""
+    path = _main_group_members_path()
+    payload = {
+        'group': _main_group_members_group,
+        'members': {str(k): v for k, v in _main_group_members.items()},
+    }
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp_path = path + '.tmp'
+        with open(tmp_path, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
+        os.replace(tmp_path, path)
+    except Exception as e:
+        logger.warning(f'主群成员缓存写入失败: {e}')
 
 
 def remember_main_group_member(user_id: int, member_openid: Optional[str]) -> None:
-    """记录在主群出现过的用户及其群内 openid，进程内缓存，重启失效"""
-    if member_openid:
-        _main_group_members[user_id] = member_openid
+    """记录在主群出现过的用户及其群内 openid，仅新增或变化时落盘"""
+    if not member_openid:
+        return
+    _ensure_main_group_members_loaded()
+    if _main_group_members.get(user_id) == member_openid:
+        return
+    _main_group_members[user_id] = member_openid
+    _persist_main_group_members()
 
 
 def get_main_group_member_openid(user_id: int) -> Optional[str]:
+    _ensure_main_group_members_loaded()
     return _main_group_members.get(user_id)
 
 
@@ -229,7 +310,7 @@ async def push_main_group_at(user_id: int, message: str) -> bool:
     from core.config import plugin_config
 
     group_id = plugin_config.get('group', {}).get('main')
-    openid = _main_group_members.get(user_id)
+    openid = get_main_group_member_openid(user_id)
     if not group_id or not openid or not message:
         return False
     # 转义星号，避免 *♡* 这类文案被 markdown 解析成斜体

@@ -67,6 +67,8 @@ async def init_database():
     await base_db.init_db()
     from core.services import identity_service
     await identity_service.load_group_mappings()
+    from multi_platform import load_main_group_members
+    load_main_group_members()
     print("--- Database initialized on startup ---")
 
 # 从 pyproject.toml 加载插件配置
