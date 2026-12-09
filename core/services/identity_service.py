@@ -51,8 +51,7 @@ async def create_unified_user_for_qqbot(openid: str) -> UnifiedUser:
     未完成身份绑定前不发放任何资源：禁止清单中的插件已被插件级门禁拦截，
     绑定成功后再按绑定类型发放（新建绑定 10000 草 + 1 草地）。
     """
-    unified_user, created = await UnifiedUser.get_or_create(qqbotOpenid=openid)
-    return unified_user
+    return await user_db.createUnifiedUserForQQBot(openid)
 
 
 async def get_or_create_unified_user(platform: str, platform_id: str) -> UnifiedUser:

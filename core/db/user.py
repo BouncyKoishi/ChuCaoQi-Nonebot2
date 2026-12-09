@@ -341,3 +341,22 @@ async def upsertGroupMapping(onebotGroupId: str, qqbotGroupOpenid: str) -> Group
         )
     await mapping.save()
     return mapping
+
+
+async def updateUnifiedUserMarks(userId: int, isRobot: bool, relatedUserId: Optional[int]) -> bool:
+    """仅更新后台标记字段，避免整行回写覆盖并发写入的身份/会话字段"""
+    affected = await UnifiedUser.filter(id=userId).update(
+        isRobot=isRobot,
+        relatedUserId=relatedUserId,
+        updatedAt=datetime.datetime.now().astimezone(),
+    )
+    return affected > 0
+
+
+async def getSuperAdmins() -> List[UnifiedUser]:
+    return await UnifiedUser.filter(isSuperAdmin=True).all()
+
+
+async def updateBindRequestCardMessageId(requestId: int, cardMessageId: str) -> bool:
+    affected = await IdentityBindRequest.filter(id=requestId).update(cardMessageId=cardMessageId)
+    return affected > 0

@@ -10,6 +10,10 @@ async def getItem(itemName) -> KusaItemList:
     return await KusaItemList.filter(name=itemName).first()
 
 
+async def createKusaItem(name, itemType, detail=None) -> KusaItemList:
+    return await KusaItemList.create(name=name, type=itemType, detail=detail)
+
+
 async def getItemsByType(itemType):
     return await KusaItemList.filter(type=itemType).all()
 

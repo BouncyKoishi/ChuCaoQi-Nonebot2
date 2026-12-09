@@ -24,7 +24,12 @@ from platform_context import (
 )
 from multi_platform import send_finish
 from kusa_base import is_super_admin, plugin_config
-from core.db.user import getIdentityBindRequest, updateIdentityBindRequest
+from core.db.user import (
+    getIdentityBindRequest,
+    updateIdentityBindRequest,
+    getSuperAdmins,
+    updateBindRequestCardMessageId,
+)
 from core.services.identity_service import (
     BIND_TYPE_LABELS,
     approve_bind_request,
@@ -46,8 +51,7 @@ def _mask_openid(openid: str) -> str:
 
 
 async def _superadmin_openids():
-    from core.db.models import UnifiedUser
-    admins = await UnifiedUser.filter(isSuperAdmin=True).all()
+    admins = await getSuperAdmins()
     return [admin.qqbotOpenid for admin in admins if admin.qqbotOpenid]
 
 
@@ -138,9 +142,8 @@ async def _finish_bind_card(markdown: str, ctx: Ctx, request, admin_openids):
         await _notify_card_failed(ctx, event)
         return
 
-    request.cardMessageId = str(message_id)
     try:
-        await request.save(update_fields=['cardMessageId'])
+        await updateBindRequestCardMessageId(request.id, str(message_id))
     except Exception as exc:
         # 卡片已发出，只是 ID 没落库：审批仍可进行，但之后无法删除原卡
         logger.warning(f'绑定卡消息ID保存失败 #{request.id}：{exc}')

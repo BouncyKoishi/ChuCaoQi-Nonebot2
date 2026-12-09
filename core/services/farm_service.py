@@ -67,13 +67,7 @@ class FarmService:
         
         field = await fieldDB.getKusaField(userId)
         if not field:
-            from core.db.models import KusaField
-            unified_user = await user_db.getUnifiedUser(userId)
-            field = await KusaField.create(
-                user=unified_user,
-                soilCapacity=25,
-                defaultKusaType="草"
-            )
+            field = await fieldDB.createKusaField(userId)
         field_amount = await itemDB.getItemAmount(userId, '草地')
         double_magic = await itemDB.getItemAmount(userId, '双生法术卷轴')
         spiritual_sign = await itemDB.getItemAmount(userId, '灵性标记')
@@ -198,13 +192,7 @@ class FarmService:
         field = await fieldDB.getKusaField(userId)
         
         if not field:
-            from core.db.models import KusaField
-            unified_user = await user_db.getUnifiedUser(userId)
-            field = await KusaField.create(
-                user=unified_user,
-                soilCapacity=25,
-                defaultKusaType="草"
-            )
+            field = await fieldDB.createKusaField(userId)
 
         if field.kusaFinishTs:
             predict_time = datetime.fromtimestamp(field.kusaFinishTs) + timedelta(minutes=1)
@@ -598,13 +586,7 @@ class FarmService:
         
         field = await fieldDB.getKusaField(userId)
         if not field:
-            from core.db.models import KusaField
-            unified_user = await user_db.getUnifiedUser(userId)
-            field = await KusaField.create(
-                user=unified_user,
-                soilCapacity=25,
-                defaultKusaType="草"
-            )
+            field = await fieldDB.createKusaField(userId)
         await fieldDB.updateDefaultKusaType(userId, kusa_type)
         if kusa_type == '草':
             return {

@@ -531,15 +531,14 @@ async def update_account_marks(userId: int, related_user_id: Optional[int], is_r
     else:
         unified_user.relatedUserId = None
 
-    unified_user.isRobot = is_robot
     # 仅更新后台标记字段，避免整行回写覆盖并发写入的身份/会话字段
-    await unified_user.save(update_fields=['isRobot', 'relatedUserId', 'updatedAt'])
+    await user_db.updateUnifiedUserMarks(userId, is_robot, unified_user.relatedUserId)
 
     return {
         'success': True,
         'message': f'已更新用户{userId}的帐号标记',
         'relatedUserId': unified_user.relatedUserId,
-        'isRobot': unified_user.isRobot
+        'isRobot': is_robot
     }
 
 
@@ -581,7 +580,7 @@ async def create_title(name: str, detail: str = None) -> Dict[str, Any]:
     if existing:
         return {'success': False, 'error': '该名称的物品已存在'}
 
-    await KusaItemList.create(name=name, type='称号', detail=detail)
+    await itemDB.createKusaItem(name, '称号', detail)
     return {'success': True, 'message': f'称号"{name}"已创建'}
 
 

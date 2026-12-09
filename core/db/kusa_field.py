@@ -1,4 +1,5 @@
 import datetime
+from typing import Optional
 from tortoise import Tortoise
 from .models import KusaField, KusaHistory
 from .kusa_system import get_now
@@ -7,6 +8,22 @@ from . import user as user_db
 
 async def getKusaField(userId) -> KusaField:
     return await KusaField.filter(user_id=userId).first()
+
+
+async def createKusaField(userId, soilCapacity=25, defaultKusaType='草') -> Optional[KusaField]:
+    """创建田地；用户不存在返回 None
+
+    用 get_or_create 兜底重复创建（bot 与 web 是两个进程，
+    getKusaField() 未命中即建田存在 TOCTOU）。
+    """
+    user = await user_db.getUnifiedUser(userId)
+    if not user:
+        return None
+    field, _ = await KusaField.get_or_create(
+        user=user,
+        defaults={'soilCapacity': soilCapacity, 'defaultKusaType': defaultKusaType},
+    )
+    return field
 
 
 async def batchGetKusaField(userIdList):
