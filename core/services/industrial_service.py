@@ -218,14 +218,14 @@ class IndustrialService:
         # 红茶产量
         daily_black_tea = 15 * black_tea_pool
 
-        # 蕾米球的生产魔法加成
+        # 蕾米球的生产魔法加成（无田时不加成，与每日结算的 allowUse and kusa_field 口径一致）
         remi_production_magic = await itemDB.getItemStorageInfo(userId, '蕾米球的生产魔法')
         remi_bonus = 0
         if remi_production_magic and remi_production_magic.allowUse:
             import core.db.kusa_field as fieldDB
             kusa_field = await fieldDB.getKusaField(userId)
-            extra_magnification = max(0.04 * (kusa_field.soilCapacity - 20), 0)
-            remi_bonus = extra_magnification
+            if kusa_field:
+                remi_bonus = max(0.04 * (kusa_field.soilCapacity - 20), 0)
 
         return {
             'kusaAmount': daily_kusa,
@@ -305,10 +305,13 @@ class IndustrialService:
             skipped_ids = set()
             try:
                 async with in_transaction():
+                    # 承载力不超过 20 点的用户不触发魔法：扣光承载力却拿不到加成还要吃 12h 过载
                     remi_magic_users = [
                         user_id for user_id in batch_ids
                         if item_storage_info.get(user_id, {}).get('蕾米球的生产魔法') and
-                           item_storage_info[user_id]['蕾米球的生产魔法'].allowUse
+                           item_storage_info[user_id]['蕾米球的生产魔法'].allowUse and
+                           kusa_fields.get(user_id) is not None and
+                           kusa_fields[user_id].soilCapacity > 20
                     ]
 
                     used_capacities = {}
@@ -334,20 +337,23 @@ class IndustrialService:
 
                         remi_magic_info = item_storage_info.get(user_id, {}).get('蕾米球的生产魔法')
                         if remi_magic_info and remi_magic_info.allowUse and kusa_field:
-                            extra_magnification = max(0.04 * (kusa_field.soilCapacity - 20), 0)
-                            new_kusa_amount = math.ceil(new_kusa_amount * (1 + extra_magnification))
-                            new_adv_kusa_amount = math.ceil(new_adv_kusa_amount * (1 + extra_magnification))
-                            new_core_amount = math.ceil(new_core_amount * (1 + extra_magnification))
-                            new_black_tea_amount = math.ceil(new_black_tea_amount * (1 + extra_magnification))
-
-                            overload_time = 12 * 3600
+                            # used_capacities 只包含本次结算扣了承载力的用户，
+                            # 承载力不足 21 点的人不会被扣，也不吃 12h 过载
                             used_capacity = used_capacities.get(user_id, 0)
-                            if used_capacity:
+                            if used_capacity > 20:
+                                extra_magnification = 0.04 * (used_capacity - 20)
+                                new_kusa_amount = math.ceil(new_kusa_amount * (1 + extra_magnification))
+                                new_adv_kusa_amount = math.ceil(new_adv_kusa_amount * (1 + extra_magnification))
+                                new_core_amount = math.ceil(new_core_amount * (1 + extra_magnification))
+                                new_black_tea_amount = math.ceil(new_black_tea_amount * (1 + extra_magnification))
+
+                                overload_time = 12 * 3600
                                 icy_magic_info = item_storage_info.get(user_id, {}).get('冰雪酱的休耕魔法')
-                                if icy_magic_info and icy_magic_info.allowUse:
+                                # 休耕魔法要求本次消耗满 25 点承载力（承载力上限即 25）
+                                if icy_magic_info and icy_magic_info.allowUse and used_capacity >= 25:
                                     await itemDB.updateTimeLimitedItem(user_id, '休耕标记', 86300, 2)
                                     overload_time = 9 * 3600
-                            await itemDB.updateTimeLimitedItem(user_id, '过载标记', overload_time)
+                                await itemDB.updateTimeLimitedItem(user_id, '过载标记', overload_time)
 
                         kusa_updates[user_id] = new_kusa_amount
                         adv_kusa_updates[user_id] = new_adv_kusa_amount

@@ -104,7 +104,7 @@ INSERT INTO "kusaitemlist" VALUES ('草精炼厂', '草科学发展的基础，�
 INSERT INTO "kusaitemlist" VALUES ('草精炼厂效率I', '建立了足够的草精炼厂，就可以在生产过程中总结经验了。从你的第八个精炼厂开始，每个精炼厂的产量+1。', '能力', 0, 0, 200, NULL, NULL, '草之精华', 1, '草精炼厂');
 INSERT INTO "kusaitemlist" VALUES ('草精炼厂效率II', '草精炼探索者们开发了一套进一步优化基础精炼厂精炼效率的方法。你的第X本指南额外使第X个精炼厂获得草精产量+2X-2。', '能力', 0, 0, 1000, NULL, NULL, '草之精华', 1, '草精炼厂效率I');
 INSERT INTO "kusaitemlist" VALUES ('草精魔法入门', '借助草之精华的奇术性质，对草魔法进行更加深入的研究。可解锁后续的草精魔法。', '能力', 0, 0, 5, NULL, NULL, '草之精华', 1, 'Lv5');
-INSERT INTO "kusaitemlist" VALUES ('蕾米球的生产魔法', '每日0点时，消耗所有承载力，并过载12小时。获得0.04×(x-20)份每日产量，x为消耗的承载力点数。', '能力', 1, 0, 100, NULL, NULL, '草之精华', 1, '草精魔法入门');
+INSERT INTO "kusaitemlist" VALUES ('蕾米球的生产魔法', '每日0点时，若剩余承载力超过20点，则消耗全部承载力并过载12小时，获得0.04×(x-20)份每日产量，x为消耗的承载力点数；剩余承载力不足21点时不会触发。', '能力', 1, 0, 100, NULL, NULL, '草之精华', 1, '草精魔法入门');
 INSERT INTO "kusaitemlist" VALUES ('试做型机器I', '把老旧的生草机器改造成最激进的独立生草单元！所有生草机器的产量*10。', '能力', 0, 0, 25, NULL, NULL, '草之精华', 1, NULL);
 INSERT INTO "kusaitemlist" VALUES ('试做型机器II', '对独立生草单元的设计进行了大幅度优化！所有生草机器的产量*5。', '能力', 0, 0, 250, NULL, NULL, '草之精华', 1, '试做型机器I');
 INSERT INTO "kusaitemlist" VALUES ('过载标记', '过载状态：无法生草，且降低承载力回复速度。', '状态', 0, 0, NULL, NULL, NULL, NULL, NULL, NULL);
