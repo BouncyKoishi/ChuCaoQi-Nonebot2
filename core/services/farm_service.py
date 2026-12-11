@@ -453,6 +453,7 @@ class FarmService:
         biogas_storage = await itemDB.getItemStorageInfo(userId, '沼气池')
         black_tea = await itemDB.getItemStorageInfo(userId, '红茶')
         tea_on = bool(biogas_storage and biogas_storage.allowUse and black_tea and black_tea.allowUse)
+        tea_amount = black_tea.amount if black_tea else 0
         mirror_plugin = await itemDB.getItemStorageInfo(userId, '镜中草基因模块')
         mirror_on = bool(mirror_plugin and mirror_plugin.allowUse)
         spare_cap = await itemDB.getItemAmount(userId, '后备承载力')
@@ -495,7 +496,8 @@ class FarmService:
             if kela_on and kela_amount >= field_amount:
                 kela_amount -= field_amount
                 kela_used += field_amount
-            if tea_on:
+            if tea_on and tea_amount > 0:
+                tea_amount -= 1
                 tea_used += 1
             if mirror_on and spare_cap > 0 and random.random() < 0.5:
                 spare_cap -= 1
