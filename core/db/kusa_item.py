@@ -85,6 +85,28 @@ async def changeItemAmount(userId, itemName, increaseAmount):
     return True
 
 
+async def deductItemAmount(userId, itemName, amount) -> bool:
+    """原子扣减物品数量，数量不足返回 False
+
+    必须在调用方事务内执行；扣到 0 时删除整行，与 changeItemAmount 的清理语义保持一致。
+    """
+    if amount <= 0:
+        return False
+
+    item = await getItem(itemName)
+    if not item:
+        return False
+
+    affected = await KusaItemStorage.filter(
+        user_id=userId, item=item, amount__gte=amount
+    ).update(amount=F('amount') - amount)
+    if affected == 0:
+        return False
+
+    await KusaItemStorage.filter(user_id=userId, item=item, amount__lte=0).delete()
+    return True
+
+
 async def changeItemAllowUse(userId, itemName, allowUse):
     item = await getItem(itemName)
     if not item:

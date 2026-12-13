@@ -13,7 +13,7 @@ import core.db.kusa_system as baseDB
 import core.db.kusa_item as itemDB
 import core.db.user as user_db
 from core.db.models import UnifiedUser
-from core.services.transaction import transactional
+from core.services.transaction import BizError, transactional
 
 
 class ItemService:
@@ -221,6 +221,42 @@ class ItemService:
             'amount': amount,
             'totalPrice': total_price,
             'priceType': price_type
+        }
+
+    DELETABLE_ITEM_TYPES = ('财产', '道具')
+
+    @staticmethod
+    @transactional
+    async def delete_item(userId: int, item_name: str, amount: int) -> Dict[str, Any]:
+        """销毁自己的物品，不返还任何资源"""
+        if amount <= 0:
+            raise BizError('INVALID_AMOUNT', '销毁数量必须大于0')
+
+        item = await itemDB.getItem(item_name)
+        if not item:
+            raise BizError('ITEM_NOT_FOUND', '此物品不存在')
+
+        if item.type not in ItemService.DELETABLE_ITEM_TYPES:
+            raise BizError('NOT_DELETABLE', '只能销毁财产或道具类物品')
+
+        if not await itemDB.deductItemAmount(userId, item_name, amount):
+            owned = await itemDB.getItemAmount(userId, item_name)
+            raise BizError('INSUFFICIENT_ITEM', f'你只有{owned}个{item_name}')
+
+        remaining = await itemDB.getItemAmount(userId, item_name)
+
+        await baseDB.setTradeRecord(
+            userId=userId, tradeType='销毁',
+            gainItemName='', gainItemAmount=0,
+            costItemName=item_name, costItemAmount=amount
+        )
+
+        return {
+            'success': True,
+            'message': f'已销毁{amount}个{item_name}，剩余{remaining}个',
+            'itemName': item_name,
+            'amount': amount,
+            'remaining': remaining
         }
 
     @staticmethod

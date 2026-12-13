@@ -337,6 +337,19 @@ export const commands: Command[] = [
     subcategory: '商店与道具'
   },
   {
+    name: '销毁',
+    params: '物品名 [数量]',
+    description: '销毁自己持有的指定物品，不返还任何资源。',
+    details: [
+      '仅支持销毁财产与道具类物品',
+      '数量默认为1，且不能超过当前持有数量',
+      '执行后会进入二次确认，确认时显示销毁数量与销毁后的持有数量',
+      '销毁不可逆，不会获得任何草、草之精华或自动化核心'
+    ],
+    category: '生草系统',
+    subcategory: '商店与道具'
+  },
+  {
     name: '启用',
     aliases: ['道具启用'],
     params: '物品名',

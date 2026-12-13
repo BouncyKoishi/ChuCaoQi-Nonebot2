@@ -517,6 +517,74 @@ async def handle_compose(ctx: Ctx, args: Message = CommandArg()):
     await send_finish(compose_cmd, result['message'])
 
 
+destroy_cmd = on_command("销毁", priority=5, block=True)
+
+@destroy_cmd.handle()
+async def handle_destroy(ctx: Ctx, state: T_State, args: Message = CommandArg()):
+    """处理销毁命令，仅允许销毁财产与道具，且必须二次确认"""
+    user_id = await ctx.get_user_id(auto_create=True)
+    arg_text = args.extract_plain_text().strip()
+
+    get_name_success, item_name, destroy_amount = get_item_name_and_amount(arg_text)
+    if not get_name_success:
+        await send_finish(destroy_cmd, '需要物品名！')
+        return
+
+    item = await item_db.getItem(item_name)
+    if not item:
+        await send_finish(destroy_cmd, '此物品不存在!')
+        return
+
+    if item.type not in ('财产', '道具'):
+        await send_finish(destroy_cmd, '只能销毁财产或道具类物品!')
+        return
+
+    if destroy_amount <= 0:
+        await send_finish(destroy_cmd, '销毁数量必须大于0！')
+        return
+
+    owned = await item_db.getItemAmount(user_id, item_name)
+    if destroy_amount > owned:
+        await send_finish(destroy_cmd, f'你只有{owned}个{item_name}，无法销毁{destroy_amount}个^ ^')
+        return
+
+    state['destroy_item_name'] = item_name
+    state['destroy_amount'] = destroy_amount
+    state['destroy_need_confirm'] = True
+    await destroy_cmd.pause(f'将销毁{destroy_amount}个{item_name}，销毁后持有{owned - destroy_amount}个。销毁不会返还任何资源，是否确认？(y/n)')
+
+
+@destroy_cmd.handle()
+async def handle_destroy_confirm(event: Union[OneBotV11MessageEvent, QQMessageEvent], state: T_State):
+    """处理销毁确认"""
+    if not state.get('destroy_need_confirm'):
+        return
+
+    try:
+        user_id = await get_context(event).get_user_id(auto_create=True)
+        confirm = event.get_message().extract_plain_text().strip().lower()
+
+        if confirm != 'y':
+            await send_finish(destroy_cmd, '已取消销毁')
+            return
+
+        item_name = state.get('destroy_item_name')
+        destroy_amount = state.get('destroy_amount')
+
+        result = await ItemService.delete_item(userId=user_id, item_name=item_name, amount=destroy_amount)
+
+        if result['success']:
+            await send_finish(destroy_cmd, result['message'])
+        else:
+            await send_finish(destroy_cmd, f'销毁失败：{result.get("message", "未知错误")}')
+    except (FinishedException, PausedException, RejectedException):
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        await send_finish(destroy_cmd, f'销毁处理出错: {e}')
+
+
 # ==================== 辅助函数 ====================
 
 def get_item_name_and_amount(arg_text: str):
