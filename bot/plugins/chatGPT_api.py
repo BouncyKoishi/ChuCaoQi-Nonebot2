@@ -12,7 +12,7 @@ from reloader import bound_db_command as on_command, BIND_REQUIRED_HINT
 from nonebot.adapters import Bot, Event
 from nonebot.params import CommandArg
 from nonebot.adapters import Message
-from utils import nameDetailSplit, extractImgUrls
+from utils import nameDetailSplit
 from core.config import DATA_DIR
 from core.services.chat_service import ChatService, TextPart, ImagePart, ChatMessage
 from core.services.identity_service import has_pending_bind_request
@@ -486,7 +486,7 @@ def contentToText(content) -> str:
 
 async def getChatContent(ctx: Ctx, args: Message):
     inputText = args.extract_plain_text()
-    imgUrls = extractImgUrls(args) or ctx.images
+    imgUrls = ctx.images
     if not inputText and not imgUrls:
         # 裸发无参数无图：Responses API 拒收空消息，用单个空格保持“空白对话”语义
         inputText = ' '

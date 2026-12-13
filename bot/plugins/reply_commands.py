@@ -4,7 +4,7 @@ from collections import OrderedDict
 from nonebot import on_message, logger
 from nonebot.adapters import Bot
 from nonebot.typing import T_State
-from platform_context import get_context
+from platform_context import get_context, get_sent_message_id
 
 _reply_command_handlers: Dict[str, Tuple[Callable, str]] = {}
 _reply_preprocessors: Dict[str, Callable] = {}
@@ -111,17 +111,6 @@ def store_result(message_id, result: dict):
 
 def get_stored_result(message_id) -> Optional[dict]:
     return _reply_stored_results.get(str(message_id))
-
-
-def get_sent_message_id(sent) -> Optional[str]:
-    """取发送返回的消息 ID：OneBot 为 dict['message_id']，QQ 官方为模型 id"""
-    if sent is None:
-        return None
-    if isinstance(sent, dict):
-        value = sent.get('message_id') or sent.get('id')
-    else:
-        value = getattr(sent, 'message_id', None) or getattr(sent, 'id', None)
-    return str(value) if value is not None else None
 
 
 async def _send(bot: Bot, event, ctx, message):

@@ -316,6 +316,7 @@ import type { TransferRecord, WarehouseInfo } from '@/types'
 import { Refresh, Star, Tickets } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
+import { formatNumber } from '@/utils'
 
 const warehouseInfo = ref<WarehouseInfo | null>(null)
 const loading = ref(false)
@@ -366,10 +367,6 @@ const useableItems = computed(() => {
 //   if (!warehouseInfo.value) return []
 //   return warehouseInfo.value.items.filter(item => item.item.type === '能力')
 // })
-
-const formatNumber = (num: number) => {
-  return num.toLocaleString()
-}
 
 const getVipTitle = (level: number) => {
   const titles = ['用户', '信息员', '高级信息员', '特级信息员', '后浪信息员', '天琴信息员', '天琴信息节点', '天琴信息矩阵', '天琴信息网络']

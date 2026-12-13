@@ -134,7 +134,7 @@ async def handle_query(ctx: Ctx, args: Message = CommandArg()):
     
     output += f'基础价格：{item.shopPrice}{item.priceType}\n' if item.shopPrice else '不可从商店购买\n'
     if item.priceRate:
-        output += f'当前价格：{get_item_price(item, own_item_amount)}{item.priceType}\n'
+        output += f'当前价格：{ItemService.calculate_unit_price(item, own_item_amount)}{item.priceType}\n'
         output += f'价格倍率：{item.priceRate}\n'
     if item.sellingPrice:
         output += f'商店售价：{item.sellingPrice}{item.priceType}\n'
@@ -198,7 +198,7 @@ async def handle_buy(ctx: Ctx, state: T_State, args: Message = CommandArg()):
         await send_finish(buy_cmd, f'你不满足购买此物品的前置条件！\n购买此物品需要：{get_pre_item_str(item)}')
         return
     
-    total_price = get_multi_item_price(item, now_amount, buying_amount)
+    total_price = ItemService.calculate_buy_price(item, now_amount, buying_amount)
     price_type = item.priceType
     is_floating_price = bool(item.priceRate)
     
@@ -647,17 +647,3 @@ def get_pre_item_str(item):
             continue
         pre_item_str += f'{pre_item_name}，'
     return pre_item_str[:-1]
-
-
-def get_multi_item_price(item, own_item_amount, new_item_amount):
-    """计算多个物品的总价"""
-    if not item.priceRate:
-        return new_item_amount * item.shopPrice
-    return sum(get_item_price(item, own_item_amount + i) for i in range(new_item_amount))
-
-
-def get_item_price(item, item_amount):
-    """获取物品价格"""
-    if not item.priceRate:
-        return item.shopPrice
-    return int(item.shopPrice * (item.priceRate ** item_amount))

@@ -20,7 +20,7 @@ import core.db.kusa_system as base_db
 import core.db.kusa_item as item_db
 import core.db.kusa_field as field_db
 import core.db.user as user_db
-from utils import convertNumStrToInt, parse_transfer_target_args
+from utils import convertNumStrToInt, parse_transfer_target_args, parse_qq_arg
 from kusa_base import plugin_config, send_private_msg, send_group_msg
 from core.services import WarehouseService
 from core.services.warehouse_service import VIP_TITLE_NAMES
@@ -431,10 +431,9 @@ async def handle_kusa_ban(
         return
 
     status_msg = '已经送出^ ^'
-    receiver_qq_match = re.search(r'(?<=(QQ|qq)=)\d+', stripped_arg)
+    receiver_qq = parse_qq_arg(stripped_arg)
 
-    if receiver_qq_match and seconds_match:
-        receiver_qq = int(receiver_qq_match.group(0))
+    if receiver_qq and seconds_match:
         seconds = int(seconds_match.group(0))
 
         if seconds > 0:

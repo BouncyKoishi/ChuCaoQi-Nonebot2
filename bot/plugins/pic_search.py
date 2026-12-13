@@ -9,7 +9,6 @@ import asyncio
 from PicImageSearch import Network, SauceNAO
 from PIL import Image, ImageFont, ImageDraw
 
-from utils import extractImgUrls
 from kusa_base import plugin_config
 from core.config import DATA_DIR, RESOURCE_DIR
 from platform_context import Ctx
@@ -39,7 +38,7 @@ async def handle_搜图(ctx: Ctx, args: Message = CommandArg()):
     global searchWaitingUsers
 
     user_id = await ctx.get_user_id()
-    imgUrls = extractImgUrls(args) or ctx.images
+    imgUrls = ctx.images
 
     if imgUrls:
         await 搜图_cmd.send("正在搜索……")

@@ -1,53 +1,10 @@
 import re
-import httpx
-import base64
 import traceback
 
-from nonebot.adapters.onebot.v11 import MessageSegment as ms
-from nonebot.adapters.onebot.v11 import Message
 from nonebot.adapters.onebot.v11.exception import ActionFailed
 from multi_platform import get_napcat_bot
 
 groupMemberInfoCache = {}
-
-def rd3(floatNumber: float):
-    return round(floatNumber, 3)
-
-
-# 仅转为base64
-async def imgUrlTobase64(url):
-    url = url.replace('amp;', '')
-    print(f'imgUrlTobase64: {url}')
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url)
-    return base64.b64encode(response.content).decode()
-
-
-# 输出MessageSegment类型的图片
-def imgBytesToBase64(data: bytes):
-    pic_src = 'base64://' + base64.b64encode(data).decode()
-    pic = ms.image(pic_src)
-    return pic
-
-
-def imgLocalPathToBase64(path: str):
-    with open(path, 'rb') as f:
-        p = f.read()
-    return imgBytesToBase64(p)
-
-
-def extractImgUrls(picInfo):
-    if hasattr(picInfo, '__iter__') and not isinstance(picInfo, (str, bytes)):
-        picInfoMsg = picInfo
-    else:
-        picInfoMsg = Message(picInfo)
-    urls = [
-        s.data.get('url')
-        for s in picInfoMsg
-        if s.type in ['image', 'mface'] and s.data.get('url')
-    ]
-    urls = [url.replace('amp;', '') for url in urls if url]
-    return urls
 
 
 # 综合bot权限和被禁言者权限判断禁言能否被执行
@@ -108,18 +65,6 @@ def nameDetailSplit(strippedText):
     return strippedText, ""
 
 
-# 当前仅支持10以内的罗马数字和Int互转
-def romanNumToInt(romanNum):
-    romanNum = romanNum.upper()
-    romanNumList = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
-    return romanNumList.index(romanNum) + 1 if romanNum in romanNumList else 0
-
-
-def intToRomanNum(intNum):
-    romanNumList = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
-    return romanNumList[intNum - 1] if 0 < intNum <= 10 else ""
-
-
 async def get_group_member_nickname(bot, group_id: int, user_id: int) -> str:
     """获取群成员昵称，优先用群名片"""
     info = await getGroupMemberInfoFromCache(bot, group_id, user_id)
@@ -128,17 +73,21 @@ async def get_group_member_nickname(bot, group_id: int, user_id: int) -> str:
     return str(user_id)
 
 
+def parse_qq_arg(text: str):
+    """解析指令文本中的 qq= 参数，未传入时返回 None"""
+    qq_match = re.search(r'(?<=(QQ|qq)=)\d+', text)
+    return int(qq_match.group(0)) if qq_match else None
+
+
 def parse_transfer_target_args(text: str):
     """解析指令文本中的转让对象参数 qq=/id=
 
     用于仓库查询与草/物品转让指令。qq 与 id 同时传入时以 id 为准，
     由调用方按 id 优先的顺序取值。返回 (qq, id)，未传入的项为 None。
     """
-    qq_match = re.search(r'(?<=(QQ|qq)=)\d+', text)
     id_match = re.search(r'(?<=(ID|id)=)\d+', text)
-    qq = int(qq_match.group(0)) if qq_match else None
     target_id = int(id_match.group(0)) if id_match else None
-    return qq, target_id
+    return parse_qq_arg(text), target_id
 
 
 # 支持k,m,b单位的数字字符串转换为int

@@ -92,6 +92,20 @@ class ItemService:
         return await user_db.getUnifiedUser(user_id)
 
     @staticmethod
+    def calculate_unit_price(item, ownedAmount: int) -> int:
+        """按当前持有量计算单件价格，浮动价格物品随持有量递增"""
+        if not item.priceRate:
+            return item.shopPrice
+        return int(item.shopPrice * (item.priceRate ** ownedAmount))
+
+    @staticmethod
+    def calculate_buy_price(item, ownedAmount: int, amount: int) -> int:
+        """计算连续购买 amount 件的总价"""
+        if not item.priceRate:
+            return amount * item.shopPrice
+        return sum(ItemService.calculate_unit_price(item, ownedAmount + i) for i in range(amount))
+
+    @staticmethod
     @transactional
     async def buy_item(userId: int, item_name: str, amount: int) -> Dict[str, Any]:
         """购买物品"""
@@ -127,9 +141,7 @@ class ItemService:
                     if not await itemDB.getItemAmount(userId, pre_item):
                         return {'success': False, 'error': 'PREREQ_NOT_MET', 'message': f'需要{pre_item}才能购买'}
 
-        total_price = amount * item.shopPrice
-        if item.priceRate:
-            total_price = sum(int(item.shopPrice * (item.priceRate ** (now_amount + i))) for i in range(amount))
+        total_price = ItemService.calculate_buy_price(item, now_amount, amount)
 
         price_type = item.priceType
 
@@ -277,7 +289,7 @@ class ItemService:
 
             actual_price = item.shopPrice
             if item.priceRate and item.priceRate > 1:
-                actual_price = int(item.shopPrice * (item.priceRate ** count))
+                actual_price = ItemService.calculate_unit_price(item, count)
 
             items.append({
                 'name': item.name,

@@ -32,14 +32,14 @@ from nonebot import get_driver
 from nonebot_plugin_apscheduler import scheduler
 
 from multi_platform import UnifiedMessageEvent
-from platform_context import get_context, has_known_platform_markup
+from platform_context import get_context, get_sent_message_id, has_known_platform_markup
 from kusa_base import plugin_config
 from core.config import DATA_DIR
 from .reply_commands import reply_text_command, extract_reply_content, ReplyCommandResult
 from . import strange_word_feedback as feedback_log
 from core.services.chat_service import ChatService, TextPart, ImagePart
 from sensitive_filter import get_sensitive_filter
-from utils import get_group_member_nickname, extractImgUrls
+from utils import get_group_member_nickname
 
 # 怪话语料目录（与 chuchu.sqlite 同级存放于 data/ 下）
 STRANGE_WORD_DIR = os.path.join(DATA_DIR, 'database', 'strangeWord')
@@ -389,7 +389,7 @@ async def send_auto_reply(ctx, group_num: int, reply: str, poke_time: int = 0,
             poke_time or int(time.time()),
         )
     sent = await ctx.send(reply)
-    feedback_log.bind_event(event_id, reply, group_num, feedback_log.extract_message_id(sent))
+    feedback_log.bind_event(event_id, reply, group_num, get_sent_message_id(sent))
 
 
 say_cmd = on_command("说点怪话", priority=5, block=True)
@@ -421,7 +421,7 @@ async def 怪话_cmd(event, bot):
     return ReplyCommandResult(
         message=reply,
         on_sent=lambda sent: feedback_log.bind_event(
-            event_id, reply, group_num, feedback_log.extract_message_id(sent)
+            event_id, reply, group_num, get_sent_message_id(sent)
         ),
     )
 
@@ -474,7 +474,7 @@ async def handle_say(event: UnifiedMessageEvent, args: Message = CommandArg()):
     ctx = get_context(event)
     group_num = _group_num_from_ctx(ctx)
     stripped_text = args.extract_plain_text().strip()
-    imgUrls = extractImgUrls(args) or ctx.images
+    imgUrls = ctx.images
     decision = None
     if (stripped_text or imgUrls) and allow_model and random.random() < 0.8:
         decision = await get_sentence_advance(
@@ -487,7 +487,7 @@ async def handle_say(event: UnifiedMessageEvent, args: Message = CommandArg()):
     sent = await say_cmd.send(reply)
     feedback_log.bind_event(
         decision.event_id if decision else None, reply, group_num,
-        feedback_log.extract_message_id(sent)
+        get_sent_message_id(sent)
     )
 
 
@@ -513,7 +513,7 @@ async def handle_say_many(event: UnifiedMessageEvent, args: Message = CommandArg
     ctx = get_context(event)
     group_id = _group_num_from_ctx(ctx)
     stripped_text = args.extract_plain_text().strip()
-    imgUrls = extractImgUrls(args) or ctx.images
+    imgUrls = ctx.images
     if (stripped_text or imgUrls) and allow_model and random.random() < 0.8:
         reply_list = await get_sentence_list_advance(group_id, stripped_text, imgUrls=imgUrls)
     else:
@@ -776,7 +776,7 @@ async def handle_poke(bot: Bot, event: PokeNotifyEvent):
         sent = await bot.send_group_msg(group_id=group_num, message=reply)
         feedback_log.bind_event(
             decision.event_id if decision else None, reply, group_num,
-            feedback_log.extract_message_id(sent)
+            get_sent_message_id(sent)
         )
     except Exception as e:
         print(f'[怪话] 拍一拍处理失败: {e}')

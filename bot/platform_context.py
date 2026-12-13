@@ -231,6 +231,20 @@ def get_nickname_from_event(event: Event) -> str:
     return ''
 
 
+def get_sent_message_id(sent) -> Optional[str]:
+    """从发送结果中取消息 ID（OneBot 为 dict，QQ 官方为模型对象）"""
+    if sent is None:
+        return None
+    if isinstance(sent, (int, str)):
+        return str(sent)
+    if isinstance(sent, dict):
+        value = sent.get('message_id') or sent.get('id') or sent.get('messageId')
+    else:
+        value = (getattr(sent, 'message_id', None) or getattr(sent, 'id', None)
+                 or getattr(sent, 'messageId', None))
+    return str(value) if value is not None else None
+
+
 def get_group_id(event: Event) -> Optional[str]:
     """群 ID（统一字符串）"""
     if is_onebot_v11_event(event):

@@ -283,6 +283,7 @@ import type { Item } from '@/types'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { formatNumber } from '@/utils'
 
 const shopItems = ref<Item[]>([])
 const warehouseItems = ref<Record<string, number>>({})
@@ -344,10 +345,6 @@ const sellableItems = computed(() => {
 
 const getCurrentAmount = (itemName: string) => {
   return warehouseItems.value[itemName] || 0
-}
-
-const formatNumber = (num: number) => {
-  return num.toLocaleString()
 }
 
 const getPreItems = (preItemsStr: string) => {

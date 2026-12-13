@@ -77,29 +77,6 @@ def new_event_id() -> str:
     return f"{_now().strftime('%Y%m%d-%H%M%S')}-{random.randint(1000, 9999)}"
 
 
-def extract_message_id(sent: Any) -> Optional[Any]:
-    """兼容 OneBot 返回 dict / 模型对象 / None。"""
-    if sent is None:
-        return None
-    if isinstance(sent, (int, str)):
-        return sent
-    if isinstance(sent, dict):
-        return sent.get("message_id") or sent.get("messageId")
-    for attr in ("message_id", "messageId", "id"):
-        value = getattr(sent, attr, None)
-        if value is not None:
-            return value
-    data = getattr(sent, "dict", None)
-    if callable(data):
-        try:
-            raw = data()
-        except Exception:
-            raw = None
-        if isinstance(raw, dict):
-            return raw.get("message_id") or raw.get("messageId")
-    return None
-
-
 def _event_field(event: Any, name: str) -> Any:
     value = getattr(event, name, None)
     if value is not None:

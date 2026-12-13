@@ -68,18 +68,6 @@ def get_platform_user_id(event: Event) -> Optional[str]:
     return _impl(event)
 
 
-def get_nickname_from_event(event: Event) -> str:
-    """从事件中获取用户昵称（转发 platform_context）"""
-    from platform_context import get_nickname_from_event as _impl
-    return _impl(event)
-
-
-def get_group_id(event: Event) -> Optional[str]:
-    """获取群ID（统一格式，转发 platform_context）"""
-    from platform_context import get_group_id as _impl
-    return _impl(event)
-
-
 def is_group_message(event: Event) -> bool:
     """判断是否为群聊消息（转发 platform_context）"""
     from platform_context import is_group_message as _impl
@@ -140,12 +128,6 @@ async def build_at_message(event: Event, user_id: int, text: str) -> Union[Messa
     """构建包含艾特的消息（转发 platform_context）"""
     from platform_context import build_at_message as _impl
     return await _impl(event, user_id, text)
-
-
-def build_image_message(event: Event, image_data: Any, text: str = '') -> Union[Message, str]:
-    """构建包含图片的消息（转发 platform_context）"""
-    from platform_context import build_image_message as _impl
-    return _impl(event, image_data, text)
 
 
 async def get_user_id(event: Event, auto_create: bool = True) -> Optional[int]:

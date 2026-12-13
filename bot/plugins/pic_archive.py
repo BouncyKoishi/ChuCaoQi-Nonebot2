@@ -13,7 +13,6 @@ from kusa_base import is_super_admin
 from reloader import BIND_REQUIRED_HINT
 from multi_platform import send_reply, send_finish
 from platform_context import get_context, PlatformContext, Ctx
-from utils import extractImgUrls
 from .reply_commands import reply_text_command, extract_reply_images
 from core.services import pic_archive_service as pic_service
 from core.services.pic_archive_service import ARCHIVE_INFO as archiveInfo
@@ -206,7 +205,7 @@ async def handle_commitpic(ctx: Ctx, args: Message = CommandArg()):
             await send_finish(commitpic_cmd, hint)
         return
 
-    imgUrls = extractImgUrls(args) or ctx.images
+    imgUrls = ctx.images
     if imgUrls:
         success_count, duplicate_count, oversized_count = await _download_and_check_dup(imgUrls, await _resolve_uploader(ctx))
         msg = _format_upload_msg(success_count, duplicate_count, oversized_count)
@@ -222,7 +221,7 @@ async def handle_commitpic_got(ctx: Ctx, image: Message = Arg()):
             await send_finish(commitpic_cmd, hint)
         return
     try:
-        imgUrls = extractImgUrls(image) or ctx.images
+        imgUrls = ctx.images
         if not imgUrls:
             await send_finish(commitpic_cmd, "非图片，取消本次上传")
             return

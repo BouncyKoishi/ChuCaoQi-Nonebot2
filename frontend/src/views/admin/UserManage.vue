@@ -552,6 +552,7 @@ import { adminApi } from '@/api'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
+import { formatNumber as formatNum } from '@/utils'
 
 // ==================== 用户列表 ====================
 const userList = ref<any[]>([])
@@ -592,11 +593,6 @@ const onReset = () => {
   searchName.value = ''
   currentPage.value = 1
   fetchUsers()
-}
-
-const formatNum = (n: number) => {
-  if (n === undefined || n === null) return '0'
-  return n.toLocaleString()
 }
 
 // ==================== 称号管理 ====================
