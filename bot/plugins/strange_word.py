@@ -9,7 +9,7 @@
 - 说话怪点 - 随机怪话（打乱）
 - 说些怪话 - 多条随机怪话
 - gh_receive_freeze - 冻结/解冻怪话接收
-- gh_model_freeze - 启用/禁用AI怪话
+- gh_model_freeze（别名 gh_guaihua_freeze）- 启用/停用怪话功能（大模型故障时的总开关）
 - gh_auto_freeze - 启用/禁用自动怪话
 - #怪话 - 说点怪话指令的回复版本
 """
@@ -48,7 +48,9 @@ poke_cache = {}
 poke_last_respond_time = {}
 poke_last_reply = {}
 receive_freeze = False
-allow_model = True
+strange_word_enabled = True
+
+STRANGE_WORD_SELF_REFERENCE_HINT = '如果怪话或上下文中提到除/除除/除草器，大概率是指代机器人自己。'
 
 not_record_words = []
 not_record_members = []
@@ -219,7 +221,11 @@ async def get_sentence_advance(group_num: int, input_str: str, exclude: str = ''
     if len(available) < 10:
         available = model_sentence_list
 
-    system_prompt = '你需要从以下怪话中选择一句语义最适宜的话来回答用户说的内容。你的回答内容只能是怪话列表中的某一句话，不包括任何其它内容。\n'
+    system_prompt = (
+        '你需要从以下怪话中选择一句语义最适宜的话来回答用户说的内容。'
+        '你的回答内容只能是怪话列表中的某一句话，不包括任何其它内容。\n'
+        + STRANGE_WORD_SELF_REFERENCE_HINT + '\n'
+    )
     user_prompt = f"用户发言：{input_str}\n\n怪话列表：\n"
     for _ in range(15):
         user_prompt += random.choice(available) + '\n'
@@ -248,7 +254,8 @@ async def get_sentence_list_advance(group_num: int, input_str: str, imgUrls: lis
 
     system_prompt = ('你需要从以下怪话中选择三句话，组成一个尽可能语义适宜且内容连贯的段落来回答用户说的内容。'
                     '你的回答内容按以下格式输出：["A", "B", "C"]'
-                    '其中A、B、C只能是怪话列表中的某一句话，不包括任何其它内容。')
+                    '其中A、B、C只能是怪话列表中的某一句话，不包括任何其它内容。\n'
+                    + STRANGE_WORD_SELF_REFERENCE_HINT)
     user_prompt = f"用户发言：{input_str}\n\n怪话列表：\n"
     for _ in range(40):
         user_prompt += random.choice(model_sentence_list) + '\n'
@@ -312,7 +319,8 @@ async def pick_strange_word_by_context(group_id: int) -> Optional[str]:
         '你是一个群聊观察者。根据最近的群聊内容，从候选怪话中选一句最合适接话的。'
         '你的回答只能是候选怪话中的某一句原话，不包括任何其它内容。'
         '你不能复读群友说过的话，必须从候选怪话中选择。'
-        '如果没有合适的怪话可以接，请回复"无"。'
+        '如果没有合适的怪话可以接，请回复"无"。\n'
+        + STRANGE_WORD_SELF_REFERENCE_HINT
     )
     prompt = [
         {"role": "system", "content": system_prompt},
@@ -363,7 +371,7 @@ say_reverse_cmd = on_command("话怪点说", priority=5, block=True)
 say_shuffle_cmd = on_command("说话怪点", aliases={"怪点说话"}, priority=5, block=True)
 say_many_cmd = on_command("说些怪话", priority=5, block=True)
 freeze_cmd = on_command("gh_receive_freeze", priority=5, block=True)
-model_freeze_cmd = on_command("gh_model_freeze", priority=5, block=True)
+strange_word_switch_cmd = on_command("gh_model_freeze", aliases={"gh_guaihua_freeze"}, priority=5, block=True)
 auto_freeze_cmd = on_command("gh_auto_freeze", priority=5, block=True)
 
 
@@ -373,11 +381,10 @@ async def 怪话_cmd(event, bot):
     text, imgUrls = extract_reply_content(event)
     if not text and not imgUrls:
         return '请回复一条包含文字或图片的消息^ ^'
+    if not strange_word_enabled:
+        return None
     group_num = _group_num_from_ctx(ctx)
-    if allow_model and random.random() < 0.8:
-        reply = await get_sentence_advance(group_num, text, imgUrls=imgUrls)
-    else:
-        reply = get_random_sentence(group_num)
+    reply = await get_sentence_advance(group_num, text, imgUrls=imgUrls)
     update_poke_cache(group_num, reply, ctx.timestamp or int(time.time()))
     return reply
 
@@ -411,11 +418,11 @@ async def handle_freeze():
     await freeze_cmd.send(f'怪话接收已{"冻结" if receive_freeze else "解冻"}')
 
 
-@model_freeze_cmd.handle()
-async def handle_model_freeze():
-    global allow_model
-    allow_model = not allow_model
-    await model_freeze_cmd.send(f'大模型怪话已{"启用" if allow_model else "禁用"}')
+@strange_word_switch_cmd.handle()
+async def handle_strange_word_switch():
+    global strange_word_enabled
+    strange_word_enabled = not strange_word_enabled
+    await strange_word_switch_cmd.send(f'怪话功能已{"启用" if strange_word_enabled else "停用"}')
 
 
 @auto_freeze_cmd.handle()
@@ -428,10 +435,12 @@ async def handle_auto_freeze():
 @say_cmd.handle()
 async def handle_say(event: UnifiedMessageEvent, args: Message = CommandArg()):
     ctx = get_context(event)
+    if not strange_word_enabled:
+        return
     group_num = _group_num_from_ctx(ctx)
     stripped_text = args.extract_plain_text().strip()
     imgUrls = ctx.images
-    if (stripped_text or imgUrls) and allow_model and random.random() < 0.8:
+    if stripped_text or imgUrls:
         reply = await get_sentence_advance(group_num, stripped_text, imgUrls=imgUrls)
     else:
         reply = get_random_sentence(group_num)
@@ -441,6 +450,8 @@ async def handle_say(event: UnifiedMessageEvent, args: Message = CommandArg()):
 
 @say_reverse_cmd.handle()
 async def handle_say_reverse(event: UnifiedMessageEvent):
+    if not strange_word_enabled:
+        return
     ctx = get_context(event)
     msg = get_random_sentence(_group_num_from_ctx(ctx))
     await say_reverse_cmd.send(msg[::-1])
@@ -448,6 +459,8 @@ async def handle_say_reverse(event: UnifiedMessageEvent):
 
 @say_shuffle_cmd.handle()
 async def handle_say_shuffle(event: UnifiedMessageEvent):
+    if not strange_word_enabled:
+        return
     ctx = get_context(event)
     group_id = _group_num_from_ctx(ctx)
     msg = get_random_sentence(group_id)
@@ -459,10 +472,12 @@ async def handle_say_shuffle(event: UnifiedMessageEvent):
 @say_many_cmd.handle()
 async def handle_say_many(event: UnifiedMessageEvent, args: Message = CommandArg()):
     ctx = get_context(event)
+    if not strange_word_enabled:
+        return
     group_id = _group_num_from_ctx(ctx)
     stripped_text = args.extract_plain_text().strip()
     imgUrls = ctx.images
-    if (stripped_text or imgUrls) and allow_model and random.random() < 0.8:
+    if stripped_text or imgUrls:
         reply_list = await get_sentence_list_advance(group_id, stripped_text, imgUrls=imgUrls)
     else:
         reply_list = []
@@ -509,7 +524,7 @@ async def record_message(bot: BaseBot, event: BaseEvent):
             nickname = ctx.nickname
         group_buffers[group_num].add(nickname, msg, timestamp)
 
-        if group_num in auto_reply_groups and should_auto_reply(group_num):
+        if strange_word_enabled and group_num in auto_reply_groups and should_auto_reply(group_num):
             try:
                 reply = await pick_strange_word_by_context(group_num)
                 if reply:
@@ -641,6 +656,8 @@ async def handle_poke(bot: Bot, event: PokeNotifyEvent):
         return
     if event.target_id != event.self_id:
         return
+    if not strange_word_enabled:
+        return
 
     group_num = event.group_id
     poke_time = event.time
@@ -656,7 +673,7 @@ async def handle_poke(bot: Bot, event: PokeNotifyEvent):
         try:
             reply = await pick_strange_word_by_context(group_num)
             if not reply:
-                reply = get_random_sentence(group_num)
+                return
             await send_auto_reply(get_context(event, bot), group_num, reply, poke_time)
             print(f'[怪话] 拍一拍触发(ChatBuffer)，群 {group_num}: {reply[:30]}...')
         except Exception as e:
@@ -683,12 +700,9 @@ async def handle_poke(bot: Bot, event: PokeNotifyEvent):
     poke_last_respond_time[group_num] = poke_time
     try:
         last_bot_reply = poke_last_reply.get(group_num, '')
-        if allow_model and random.random() < 0.8:
-            reply = await get_sentence_advance(
-                group_num, text, exclude=last_bot_reply
-            )
-        else:
-            reply = get_random_sentence(group_num)
+        reply = await get_sentence_advance(
+            group_num, text, exclude=last_bot_reply
+        )
         poke_last_reply[group_num] = reply
         update_poke_cache(group_num, reply, poke_time)
         await bot.send_group_msg(group_id=group_num, message=reply)
