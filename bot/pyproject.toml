@@ -53,7 +53,6 @@ plugins = [
     "plugins.identity_bind",
     "plugins.reply_commands",
     "plugins.strange_word",
-    "plugins.strange_word_feedback",
     "plugins.chatGPT_api",
     "plugins.pic_archive",
     "plugins.pic_search",

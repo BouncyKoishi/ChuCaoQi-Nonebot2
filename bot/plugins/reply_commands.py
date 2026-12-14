@@ -22,8 +22,6 @@ class ReplyCommandResult:
     # bytes 表示图片数据，由分发器按当前平台构造图片消息
     message: Union[str, bytes] = ''
     stored_id: Optional[dict] = None
-    # 文本类 # 指令发送成功后回调，用于埋点等旁路逻辑；不得影响发送结果。
-    on_sent: Optional[Callable] = None
 
 
 def reply_command(command: str, preprocessor: Optional[Callable] = None):
@@ -147,12 +145,7 @@ async def handle_reply_command(bot: Bot, event, state: T_State):
             result = await (handler(event, bot, arg_text) if with_args else handler(event, bot))
             if isinstance(result, ReplyCommandResult):
                 if result.message:
-                    sent = await _send(bot, event, ctx, result.message)
-                    if result.on_sent:
-                        try:
-                            result.on_sent(sent)
-                        except Exception as exc:
-                            logger.warning(f"reply_text_command on_sent callback failed for '{command}': {exc}")
+                    await _send(bot, event, ctx, result.message)
             elif result:
                 await _send(bot, event, ctx, result)
         except Exception as e:

@@ -32,11 +32,10 @@ from nonebot import get_driver
 from nonebot_plugin_apscheduler import scheduler
 
 from multi_platform import UnifiedMessageEvent
-from platform_context import get_context, get_sent_message_id, has_known_platform_markup
+from platform_context import get_context, has_known_platform_markup
 from kusa_base import plugin_config
 from core.config import DATA_DIR
-from .reply_commands import reply_text_command, extract_reply_content, ReplyCommandResult
-from . import strange_word_feedback as feedback_log
+from .reply_commands import reply_text_command, extract_reply_content
 from core.services.chat_service import ChatService, TextPart, ImagePart
 from sensitive_filter import get_sensitive_filter
 from utils import get_group_member_nickname
@@ -93,27 +92,13 @@ class GroupChatBuffer:
         self.msg_count_since_reply = 0
         self.willingness = auto_reply_talk_value
 
-    def add(self, user_id, name, content, timestamp, message_id=None):
-        self.messages.append({
-            'user_id': str(user_id or ''),
-            'name': name,
-            'content': content,
-            'time': timestamp,
-            'message_id': message_id,
-            'is_bot': False,
-        })
+    def add(self, name, content, timestamp):
+        self.messages.append({'name': name, 'content': content, 'time': timestamp})
         self.msg_count_since_reply += 1
 
-    def add_bot_reply(self, user_id, name, content, timestamp):
+    def add_bot_reply(self, name, content, timestamp):
         """记录bot自己的怪话回复到群聊上下文，但不计入触发自动回复的消息数"""
-        self.messages.append({
-            'user_id': str(user_id or ''),
-            'name': name,
-            'content': content,
-            'time': timestamp,
-            'message_id': None,
-            'is_bot': True,
-        })
+        self.messages.append({'name': name, 'content': content, 'time': timestamp})
 
     def on_replied(self):
         self.last_reply_time = time.time()
@@ -224,13 +209,11 @@ def match_strange_word(reply: str, model_list: list) -> Optional[str]:
     return None
 
 
-async def get_sentence_advance(group_num: int, input_str: str, exclude: str = '', imgUrls: list = None,
-                               user_id=None, log_feedback: bool = True,
-                               source: str = 'cmd') -> feedback_log.Decision:
+async def get_sentence_advance(group_num: int, input_str: str, exclude: str = '', imgUrls: list = None) -> str:
     """使用AI从怪话库中选择最合适的回复（基于单条输入，输入可含图片）"""
     model_sentence_list = get_model_sentence_list(group_num)
     if not model_sentence_list:
-        return feedback_log.Decision(get_random_sentence(group_num))
+        return get_random_sentence(group_num)
 
     available = [s for s in model_sentence_list if s != exclude] if exclude else model_sentence_list
     if len(available) < 10:
@@ -248,18 +231,13 @@ async def get_sentence_advance(group_num: int, input_str: str, exclude: str = ''
     matched = match_strange_word(reply, model_sentence_list)
     if not matched:
         print(f'输出内容为:"{reply}" 匹配怪话库失败，输出随机怪话')
-        return feedback_log.Decision(get_random_sentence(group_num))
+        return get_random_sentence(group_num)
 
     if get_sensitive_filter().contains(matched):
         print(f'[怪话] AI选中怪话含敏感词，替换为随机怪话')
-        return feedback_log.Decision(get_random_sentence(group_num))
+        return get_random_sentence(group_num)
 
-    event_id = None
-    if log_feedback:
-        event_id = await feedback_log.log_decision(
-            group_num, source, user_id, f'用户发言：{input_str}', 'speak', matched
-        )
-    return feedback_log.Decision(matched, event_id)
+    return matched
 
 
 async def get_sentence_list_advance(group_num: int, input_str: str, imgUrls: list = None) -> list:
@@ -314,9 +292,8 @@ def should_auto_reply(group_id: int) -> bool:
     return random.random() < buf.willingness
 
 
-async def pick_strange_word_by_context(group_id: int, source: str = 'auto',
-                                       current_user_id=None) -> Optional[feedback_log.Decision]:
-    """基于群聊上下文，用AI从怪话库中选择最合适的怪话。返回选句结果或None（沉默）"""
+async def pick_strange_word_by_context(group_id: int) -> Optional[str]:
+    """基于群聊上下文，用AI从怪话库中选择最合适的怪话。返回怪话原文或None（沉默）"""
     buf = group_buffers.get(group_id)
     model_list = get_model_sentence_list(group_id)
     if not buf or not buf.messages or not model_list:
@@ -328,8 +305,6 @@ async def pick_strange_word_by_context(group_id: int, source: str = 'auto',
 
     recent = list(buf.messages)[-auto_reply_max_context:]
     context_text = "\n".join(f"{m['name']}: {m['content']}" for m in recent)
-    decision_context = feedback_log.build_context_excerpt(recent)
-    speaker_id = current_user_id or (recent[-1].get('user_id', '') if recent else '')
     candidates = random.sample(available, min(auto_reply_sample_size, len(available)))
     candidate_text = "\n".join(f"- {s}" for s in candidates)
 
@@ -353,9 +328,6 @@ async def pick_strange_word_by_context(group_id: int, source: str = 'auto',
     reply = reply.strip()
     if reply == "无":
         print(f'[怪话] AI判断当前无合适怪话，选择沉默')
-        await feedback_log.log_decision(
-            group_id, source, speaker_id, decision_context, 'silence', ''
-        )
         return None
 
     matched = match_strange_word(reply, model_list)
@@ -367,14 +339,10 @@ async def pick_strange_word_by_context(group_id: int, source: str = 'auto',
         print(f'[怪话] AI选中怪话含敏感词，沉默')
         return None
 
-    event_id = await feedback_log.log_decision(
-        group_id, source, speaker_id, decision_context, 'speak', matched
-    )
-    return feedback_log.Decision(matched, event_id)
+    return matched
 
 
-async def send_auto_reply(ctx, group_num: int, reply: str, poke_time: int = 0,
-                          event_id: Optional[str] = None):
+async def send_auto_reply(ctx, group_num: int, reply: str, poke_time: int = 0):
     """发送自动怪话回复并更新所有状态（走当前平台 bot，官bot 为被动回复）"""
     get_recent_used(group_num).append(reply)
     poke_last_reply[group_num] = reply
@@ -383,13 +351,11 @@ async def send_auto_reply(ctx, group_num: int, reply: str, poke_time: int = 0,
     if buf:
         buf.on_replied()
         buf.add_bot_reply(
-            str(ctx.bot.self_id) if ctx.bot else '',
             await get_bot_nickname(ctx, group_num),
             reply,
             poke_time or int(time.time()),
         )
-    sent = await ctx.send(reply)
-    feedback_log.bind_event(event_id, reply, group_num, get_sent_message_id(sent))
+    await ctx.send(reply)
 
 
 say_cmd = on_command("说点怪话", priority=5, block=True)
@@ -408,22 +374,12 @@ async def 怪话_cmd(event, bot):
     if not text and not imgUrls:
         return '请回复一条包含文字或图片的消息^ ^'
     group_num = _group_num_from_ctx(ctx)
-    decision = None
     if allow_model and random.random() < 0.8:
-        decision = await get_sentence_advance(
-            group_num, text, imgUrls=imgUrls, user_id=ctx.platform_user_id
-        )
-        reply = decision.text
+        reply = await get_sentence_advance(group_num, text, imgUrls=imgUrls)
     else:
         reply = get_random_sentence(group_num)
     update_poke_cache(group_num, reply, ctx.timestamp or int(time.time()))
-    event_id = decision.event_id if decision else None
-    return ReplyCommandResult(
-        message=reply,
-        on_sent=lambda sent: feedback_log.bind_event(
-            event_id, reply, group_num, get_sent_message_id(sent)
-        ),
-    )
+    return reply
 
 
 @reply_text_command('remove')
@@ -475,20 +431,12 @@ async def handle_say(event: UnifiedMessageEvent, args: Message = CommandArg()):
     group_num = _group_num_from_ctx(ctx)
     stripped_text = args.extract_plain_text().strip()
     imgUrls = ctx.images
-    decision = None
     if (stripped_text or imgUrls) and allow_model and random.random() < 0.8:
-        decision = await get_sentence_advance(
-            group_num, stripped_text, imgUrls=imgUrls, user_id=ctx.platform_user_id
-        )
-        reply = decision.text
+        reply = await get_sentence_advance(group_num, stripped_text, imgUrls=imgUrls)
     else:
         reply = get_random_sentence(group_num)
     update_poke_cache(group_num, reply, ctx.timestamp or int(time.time()))
-    sent = await say_cmd.send(reply)
-    feedback_log.bind_event(
-        decision.event_id if decision else None, reply, group_num,
-        get_sent_message_id(sent)
-    )
+    await say_cmd.send(reply)
 
 
 @say_reverse_cmd.handle()
@@ -544,10 +492,6 @@ async def record_message(bot: BaseBot, event: BaseEvent):
     user_id = ctx.platform_user_id
     bot_self_id = str(bot.self_id)
 
-    # 埋点反馈只观察窗口内的回复/复读/表情，不写任何记忆（表情/回复统计依赖 OneBot 通知）
-    if ctx.platform == 'onebot':
-        feedback_log.observe_message(event, bot_self_id)
-
     valid, msg, timestamp = is_valid_cache_message(ctx)
 
     # 拍一拍缓存更新
@@ -563,24 +507,14 @@ async def record_message(bot: BaseBot, event: BaseEvent):
             nickname = await get_group_member_nickname(bot, group_num, int(user_id))
         else:
             nickname = ctx.nickname
-        group_buffers[group_num].add(
-            user_id=user_id,
-            name=nickname,
-            content=msg,
-            timestamp=timestamp,
-            message_id=ctx.message_id,
-        )
+        group_buffers[group_num].add(nickname, msg, timestamp)
 
         if group_num in auto_reply_groups and should_auto_reply(group_num):
             try:
-                decision = await pick_strange_word_by_context(
-                    group_num, source='auto', current_user_id=user_id
-                )
-                if decision:
-                    await send_auto_reply(
-                        ctx, group_num, decision.text, event_id=decision.event_id
-                    )
-                    print(f'[怪话] 自动回复，群{group_num}: {decision.text[:30]}...')
+                reply = await pick_strange_word_by_context(group_num)
+                if reply:
+                    await send_auto_reply(ctx, group_num, reply)
+                    print(f'[怪话] 自动回复，群{group_num}: {reply[:30]}...')
                 else:
                     group_buffers[group_num].msg_count_since_reply = max(
                         0, group_buffers[group_num].msg_count_since_reply - 3
@@ -697,13 +631,6 @@ if scheduler:
 
 
 poke_notice = on_notice(priority=5, block=False)
-emoji_like_notice = on_notice(priority=5, block=False)
-
-
-@emoji_like_notice.handle()
-async def handle_emoji_like(event):
-    """记录群友给 bot 消息贴的表情回应；非目标通知会在埋点模块内直接返回。"""
-    feedback_log.observe_emoji_like(event)
 
 
 @poke_notice.handle()
@@ -727,16 +654,10 @@ async def handle_poke(bot: Bot, event: PokeNotifyEvent):
             return
         poke_last_respond_time[group_num] = poke_time
         try:
-            decision = await pick_strange_word_by_context(
-                group_num, source='poke', current_user_id=getattr(event, 'user_id', None)
-            )
-            if decision:
-                reply = decision.text
-                event_id = decision.event_id
-            else:
+            reply = await pick_strange_word_by_context(group_num)
+            if not reply:
                 reply = get_random_sentence(group_num)
-                event_id = None
-            await send_auto_reply(get_context(event, bot), group_num, reply, poke_time, event_id=event_id)
+            await send_auto_reply(get_context(event, bot), group_num, reply, poke_time)
             print(f'[怪话] 拍一拍触发(ChatBuffer)，群 {group_num}: {reply[:30]}...')
         except Exception as e:
             print(f'[怪话] 拍一拍处理失败: {e}')
@@ -762,22 +683,15 @@ async def handle_poke(bot: Bot, event: PokeNotifyEvent):
     poke_last_respond_time[group_num] = poke_time
     try:
         last_bot_reply = poke_last_reply.get(group_num, '')
-        decision = None
         if allow_model and random.random() < 0.8:
-            decision = await get_sentence_advance(
-                group_num, text, exclude=last_bot_reply,
-                user_id=getattr(event, 'user_id', None), source='poke'
+            reply = await get_sentence_advance(
+                group_num, text, exclude=last_bot_reply
             )
-            reply = decision.text
         else:
             reply = get_random_sentence(group_num)
         poke_last_reply[group_num] = reply
         update_poke_cache(group_num, reply, poke_time)
-        sent = await bot.send_group_msg(group_id=group_num, message=reply)
-        feedback_log.bind_event(
-            decision.event_id if decision else None, reply, group_num,
-            get_sent_message_id(sent)
-        )
+        await bot.send_group_msg(group_id=group_num, message=reply)
     except Exception as e:
         print(f'[怪话] 拍一拍处理失败: {e}')
         traceback.print_exc()
