@@ -1027,6 +1027,15 @@ export const commands: Command[] = [
     subcategory: '图库'
   },
   {
+    name: 'rollss',
+    aliases: ['rollmarisa'],
+    params: '',
+    description: '从魔理沙图库中随机获取一张图片。',
+    tags: [{ text: '群聊', type: 'warning' }],
+    category: '群聊互动',
+    subcategory: '图库'
+  },
+  {
     name: 'rolllist',
     params: '',
     description: '查看所有图库列表及其对应的随机获取指令。',

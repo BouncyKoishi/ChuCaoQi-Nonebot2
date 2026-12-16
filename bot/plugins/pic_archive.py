@@ -159,6 +159,7 @@ _ROLL_COMMANDS = [
     ('rollds',       [],            'ds'),
     ('rollsuku',     ['rollbzq'],   'bzq'),
     ('rollgj',       ['roll🐔', 'roll🐦'], 'gj'),
+    ('rollss',       ['rollmarisa'], 'marisa'),
 ]
 
 _roll_matchers = {}
