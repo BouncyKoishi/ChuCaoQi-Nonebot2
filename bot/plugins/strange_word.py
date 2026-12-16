@@ -38,7 +38,7 @@ from core.config import DATA_DIR
 from .reply_commands import reply_text_command, extract_reply_content
 from core.services.chat_service import ChatService, TextPart, ImagePart
 from sensitive_filter import get_sensitive_filter
-from utils import get_group_member_nickname
+from utils import get_group_member_nickname, has_command_prefix
 
 # 怪话语料目录（与 chuchu.sqlite 同级存放于 data/ 下）
 STRANGE_WORD_DIR = os.path.join(DATA_DIR, 'database', 'strangeWord')
@@ -189,7 +189,7 @@ def is_valid_cache_message(ctx) -> tuple[bool, str, int]:
     if not ctx.is_plain_text:
         return False, '', 0
     msg = ctx.text
-    if not msg or msg.startswith('!') or msg.startswith('#'):
+    if not msg or has_command_prefix(msg) or msg.startswith('#'):
         return False, '', 0
     return True, msg, ctx.timestamp or int(time.time())
 

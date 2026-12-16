@@ -9,6 +9,7 @@ from nonebot.adapters import Event
 from nonebot.message import event_preprocessor
 from nonebot.exception import IgnoredException
 from platform_context import get_context, Ctx
+from utils import has_command_prefix
 
 from reloader import db_command
 
@@ -61,7 +62,7 @@ def clear_pagination_state(user_id: str):
 async def pagination_preprocessor(event: Event):
     """消息预处理：当用户发送非翻页命令时清除翻页状态（OneBot / QQ 官方通用）"""
     text = get_context(event).text
-    if text.startswith('!') or text.startswith('/'):
+    if has_command_prefix(text):
         cmd_text = text[1:].strip().lower()
         pagination_cmds = ['下一页', 'next',  '上一页', 'prev', 'previous']
         for pg_cmd in pagination_cmds:

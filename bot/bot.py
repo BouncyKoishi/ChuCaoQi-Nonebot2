@@ -43,8 +43,8 @@ import nonebot
 from nonebot.adapters.onebot.v11 import Adapter as OneBotV11Adapter
 from nonebot.adapters.qq import Adapter as QQAdapter
 
-# 初始化 NoneBot，设置命令前缀
-nonebot.init(command_start={"!"})
+# 初始化 NoneBot，设置命令前缀（半角 ! 与全角 ！）
+nonebot.init(command_start={"!", "！"})
 
 # 注册适配器
 driver = nonebot.get_driver()

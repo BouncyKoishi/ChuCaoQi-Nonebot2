@@ -3,7 +3,7 @@
 全局触发门禁：群白名单、按用户前置限流
 
 门禁覆盖两类触发：
-- 消息指令：! 业务指令、# 回复类指令。用适配器归一化后的纯文本判断，
+- 消息指令：command_start 配置的业务指令前缀（! / ！）、# 回复类指令。用适配器归一化后的纯文本判断，
   因此“回复时发指令”“@机器人后发指令”都能正确识别（这两个前缀段会被
   适配器从 message 中剥掉，但 raw_message 里仍保留，不能拿来判断）。
 - 拍一拍：只处理“拍机器人”的 notice，该能力仅 OneBot 提供。
@@ -31,11 +31,9 @@ from platform_context import (
     get_platform_user_id,
     is_group_message,
 )
+from utils import has_command_prefix
 
 MESSAGE_EVENTS = (OneBotMessageEvent, GroupAtMessageCreateEvent, C2CMessageCreateEvent)
-
-# 统一指令入口：! 为业务指令， # 为 reply_commands 的回复类指令
-COMMAND_PREFIXES = ('!', '#')
 
 # 按用户前置限流：允许 5 条瞬时突发，之后每秒恢复 1 条
 USER_BURST = 5
@@ -87,7 +85,7 @@ async def preprocessor_handler(event):
 
     # 用归一化后的纯文本判断前缀：回复段、@ 段已被适配器剥掉
     text = (event.get_plaintext() or '').strip()
-    if not text.startswith(COMMAND_PREFIXES):
+    if not (has_command_prefix(text) or text.startswith('#')):
         return
 
     platform_user_id = get_platform_user_id(event)

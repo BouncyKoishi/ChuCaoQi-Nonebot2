@@ -1,10 +1,22 @@
 import re
 import traceback
 
+from nonebot import get_driver
 from nonebot.adapters.onebot.v11.exception import ActionFailed
 from multi_platform import get_napcat_bot
 
 groupMemberInfoCache = {}
+
+
+def has_command_prefix(text: str) -> bool:
+    """判断纯文本是否以业务指令前缀开头
+
+    业务前缀取 NoneBot 的 command_start 配置（不含 reply_commands 的 #），
+    约定前缀为单字符。
+    """
+    if not text:
+        return False
+    return text.lstrip()[:1] in get_driver().config.command_start
 
 
 # 综合bot权限和被禁言者权限判断禁言能否被执行
@@ -106,6 +118,5 @@ def convertNumStrToInt(numStr):
             return numberPart
     else:
         return None
-
 
 
