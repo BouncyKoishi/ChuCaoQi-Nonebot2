@@ -227,7 +227,7 @@ async def handle_往鲸喂(bot: Bot, ctx: Ctx, args: Message = CommandArg()):
     )
     await _send_quoted(
         bot, ctx.event,
-        f'{HELP_TEXT}\n\n本次将生成 {pay.format_amount(amount)} 元充值码，是否确认？(y/n)'
+        f'投喂中，本次将生成 {pay.format_amount(amount)} 元充值码，钱直接付给 DeepSeek 官方收银台。确认？(y/n)'
     )
     await 往鲸喂_cmd.finish()
 
