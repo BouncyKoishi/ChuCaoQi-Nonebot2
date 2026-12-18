@@ -70,5 +70,6 @@ plugins = [
     "plugins.notice_handler",
     "plugins.saizeriya",
     "plugins.netease_music",
+    "plugins.deepseek_feed",
 ]
 builtin_plugins = ["echo"]

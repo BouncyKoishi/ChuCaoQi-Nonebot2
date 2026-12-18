@@ -1395,6 +1395,20 @@ export const commands: Command[] = [
     category: '实用功能',
     subcategory: '信息查询'
   },
+  {
+    name: '往鲸喂',
+    params: '[金额]',
+    description: '向除草器的DeepSeek API账户充值，确认后生成微信付款码，到账后自动计入捐助记录。',
+    details: [
+      '金额范围1-200元，必须填写金额',
+      '发送指令后需回复y二次确认，确认后才会生成付款码，付款码15分钟内有效',
+      '到账后自动计入捐助记录，累计满20元、200元会发放对应称号',
+      '官机未绑定账号时需先完成身份绑定'
+    ],
+    tags: [{ text: '真实付款', type: 'warning' }],
+    category: '实用功能',
+    subcategory: '信息查询'
+  },
 
   {
     name: '搜图',

@@ -10,6 +10,7 @@ requests>=2.31.0
 pyyaml>=6.0.1
 numpy>=1.26.0
 pillow>=10.0.0
+qrcode>=7.4
 beautifulsoup4>=4.12.0
 lxml>=4.9.0
 pytz>=2023.3
