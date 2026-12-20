@@ -13,6 +13,7 @@
 """
 
 import asyncio
+import math
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -161,23 +162,28 @@ async def _send_quoted(bot: Bot, origin_event: Event, payload: Any) -> None:
         logger.error(f'[deepseek_feed] 消息发送失败：{e}')
 
 
-def _parse_amount(text: str) -> Tuple[Optional[float], Optional[str]]:
-    """解析金额，返回 (金额, 错误类型)
+def _parse_amount(text: str) -> Tuple[Optional[int], Optional[str], bool]:
+    """解析金额，返回 (金额, 错误类型, 是否去掉过小数)
 
     错误类型：None 正常；'over' 超过上限；'invalid' 非法或低于下限
+    平台只接受整数金额，带小数时自动去掉小数部分
     """
     text = (text or '').strip().split()[0] if (text or '').strip() else ''
     if not text:
-        return None, 'invalid'
+        return None, 'invalid', False
     try:
         amount = float(text.replace('元', ''))
     except ValueError:
-        return None, 'invalid'
+        return None, 'invalid', False
+    if not math.isfinite(amount):
+        return None, 'invalid', False
     if amount > MAX_AMOUNT:
-        return None, 'over'
-    if amount < MIN_AMOUNT or round(amount, 2) != amount:
-        return None, 'invalid'
-    return amount, None
+        return None, 'over', False
+    truncated = amount != int(amount)
+    amount = int(amount)
+    if amount < MIN_AMOUNT:
+        return None, 'invalid', False
+    return amount, None, truncated
 
 
 # ==================== 指令入口 ====================
@@ -208,7 +214,7 @@ async def handle_往鲸喂(bot: Bot, ctx: Ctx, args: Message = CommandArg()):
         await 往鲸喂_cmd.finish()
 
     raw = args.extract_plain_text().strip()
-    amount, reason = _parse_amount(raw)
+    amount, reason, truncated = _parse_amount(raw)
     if reason == 'over':
         await _send_quoted(bot, ctx.event, RICH_HINT)
         await 往鲸喂_cmd.finish()
@@ -225,10 +231,12 @@ async def handle_往鲸喂(bot: Bot, ctx: Ctx, args: Message = CommandArg()):
         originEvent=ctx.event,
         expiresAt=time.time() + CONFIRM_TIMEOUT,
     )
-    await _send_quoted(
-        bot, ctx.event,
+    confirm_text = (
         f'投喂中，本次将生成 {pay.format_amount(amount)} 元充值码，钱直接付给 DeepSeek 官方收银台。确认？(y/n)'
     )
+    if truncated:
+        confirm_text += f'\n注：金额含小数，已自动去掉小数部分，按 {pay.format_amount(amount)} 元计算'
+    await _send_quoted(bot, ctx.event, confirm_text)
     await 往鲸喂_cmd.finish()
 
 
