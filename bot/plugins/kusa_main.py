@@ -646,13 +646,14 @@ async def handle_grab_envelope(ctx: Ctx):
         if envelope_info.userLimit <= 0:
             stop_ids.append(envelope_id)
 
-    if output_strs:
-        await ctx.finish_quoted(grab_envelope_cmd, '\n'.join(output_strs))
-    elif has_got_flag:
-        await ctx.finish_quoted(grab_envelope_cmd, '你已经抢过草包了^ ^')
-
-    for envelope_id in stop_ids:
-        await stop_envelope(envelope_id)
+    try:
+        if output_strs:
+            await ctx.finish_quoted(grab_envelope_cmd, '\n'.join(output_strs))
+        elif has_got_flag:
+            await ctx.finish_quoted(grab_envelope_cmd, '你已经抢过草包了^ ^')
+    finally:
+        for envelope_id in stop_ids:
+            await stop_envelope(envelope_id)
 
 
 vip_upgrade_cmd = on_command("信息员升级", priority=5, block=True)
