@@ -113,7 +113,8 @@ async def _handle_reply_chat(bot: Bot, event: Event, useDefaultRole: bool, style
     content = _buildContent(text, imgUrls)
     if styleConstraint:
         content.insert(0, TextPart(text=styleConstraint))
-    reply = await chat(user_id, content, isNewConversation=True, useDefaultRole=useDefaultRole)
+    reply = await chat(user_id, content, isNewConversation=True, useDefaultRole=useDefaultRole,
+                       web_search=True, read_url=True)
     if reply is None:
         return None  # 模型方未给出回复，静默终止（reply_commands 对 None 不发送）
     return await ctx.build_quoted(reply)
@@ -508,8 +509,9 @@ async def chat(user_id, content, isNewConversation: bool, useDefaultRole=False,
                web_search: bool = False, read_url: bool = False):
     """执行一轮对话
 
-    web_search / read_url 仅 !chat 系指令传 True，声明服务端联网工具（模型自判是否使用）；
-    #chat 回复触发、怪话、审核等其它路径保持 False，不产生搜索相关 token。
+    web_search / read_url 仅 !chat 系指令与 #chat / #chatn 回复触发传 True，
+    声明服务端联网工具（模型自判是否使用）；怪话、审核等其它路径保持 False，
+    不产生搜索相关 token。
     """
     chatUser = await db.getChatUser(user_id)
     
