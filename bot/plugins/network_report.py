@@ -3,9 +3,14 @@ import httpx
 from datetime import datetime
 from nonebot import on_command
 from nonebot.adapters import Bot, Event
+from nonebot.log import logger
 from nonebot_plugin_apscheduler import scheduler
 from kusa_base import plugin_config, send_group_msg
 from multi_platform import send_finish
+
+
+NETWORK_REPORT_URL = 'https://i.akarin.dev/sysu-network-report.json'
+REQUEST_TIMEOUT = 20.0
 
 
 class SysuNetworkReport(typing.NamedTuple):
@@ -22,8 +27,28 @@ class SysuNetworkReport(typing.NamedTuple):
         ))
 
 
-latestReport: SysuNetworkReport = None
+latestReport: typing.Optional[SysuNetworkReport] = None
 ENV_PROD = (plugin_config.get('env', 'dev') == 'prod')
+
+
+async def fetch_sysu_network_reports() -> typing.List[SysuNetworkReport]:
+    """从 i.akarin.dev 拉取校园网公告列表。
+
+    i.akarin.dev 由 Cloudflare 防护：经本机 Mihomo 代理（bot 服务注入的
+    http_proxy/https_proxy）出口访问会被拦成 403 挑战页，服务器直连则正常。
+    因此这里固定 trust_env=False，不读取环境变量里的代理配置。
+    """
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
+        response = await client.get(NETWORK_REPORT_URL)
+        response.raise_for_status()
+        return [
+            SysuNetworkReport(
+                title=item['title'],
+                time=datetime.fromisoformat(item['time']),
+                content=item['content'],
+            )
+            for item in response.json()
+        ]
 
 
 if scheduler:
@@ -34,24 +59,16 @@ if scheduler:
             return
 
         try:
-            async with httpx.AsyncClient() as client:
-                r = await client.get('https://i.akarin.dev/sysu-network-report.json')
-                r.raise_for_status()
-                d: tuple[SysuNetworkReport, ...] = tuple(
-                    SysuNetworkReport(
-                        title=x['title'],
-                        time=datetime.fromisoformat(x['time']),
-                        content=x['content'],
-                    )
-                    for x in r.json()
-                )
+            reports = await fetch_sysu_network_reports()
+            newest_report = max(reports, key=lambda x: x.time)
 
-                if latestReport is not None:
-                    for x in filter(lambda x: x.time > latestReport.time, d):
-                        await send_group_msg_to_sysu(str(x))
-                latestReport = max(d, key=lambda x: x.time)
+            if latestReport is not None:
+                for x in filter(lambda x: x.time > latestReport.time, reports):
+                    await send_group_msg_to_sysu(str(x))
+            latestReport = newest_report
+            logger.info(f'校园网公告获取成功，共{len(reports)}条，最新：{newest_report.title}')
         except Exception as e:
-            print(f'获取网络报告失败: {e}')
+            logger.error(f'获取校园网公告失败: {e!r}')
 
 
     @scheduler.scheduled_job('cron', minute='0', hour='20', day='1-31/4', month='1,7', second='5', misfire_grace_time=120)
@@ -78,7 +95,21 @@ async def handle_校园网():
     if not ENV_PROD:
         await send_finish(校园网_cmd, '校园网公告同步功能在测试环境未开启。')
         return
-    if latestReport is None:
+
+    # 指令按需实时拉取，避免进程刚重启、定时任务尚未跑过时误报“暂无公告”；
+    # 拉取失败时回落到定时任务最近一次成功获取的缓存
+    try:
+        reports = await fetch_sysu_network_reports()
+    except Exception as e:
+        logger.error(f'获取校园网公告失败: {e!r}')
+        if latestReport is None:
+            await send_finish(校园网_cmd, '获取校园网公告失败，请稍后重试。')
+            return
+        await send_finish(校园网_cmd, f'获取校园网公告失败，以下为上次获取的公告：\n{latestReport}')
+        return
+
+    if not reports:
         await send_finish(校园网_cmd, '暂无校园网公告信息。')
         return
-    await send_finish(校园网_cmd, str(latestReport))
+    report = max(reports, key=lambda x: x.time)
+    await send_finish(校园网_cmd, str(report))
