@@ -14,6 +14,10 @@
         </div>
       </template>
 
+      <div class="docs-prefix-tip">
+        指令前缀支持半角 <code>!</code> 与全角 <code>！</code>；回复式指令使用 <code>#</code>。
+      </div>
+
       <el-tabs v-model="activeTab">
         <el-tab-pane
           v-for="cat in categories"
@@ -171,6 +175,25 @@ const formatCmd = (name: string) => cmdPrefix(name) + name
 .card-header h2 {
   margin: 0;
   color: #333;
+}
+
+.docs-prefix-tip {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #f4f8f5;
+  color: #557066;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.docs-prefix-tip code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #e5f0e9;
+  color: #2f6b55;
+  font-family: inherit;
+  font-weight: 600;
 }
 
 .commands-grid {
