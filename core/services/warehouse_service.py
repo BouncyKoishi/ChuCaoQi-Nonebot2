@@ -60,7 +60,8 @@ class WarehouseService:
                         'type': '财产',
                         'detail': item.detail,
                         'isControllable': item.isControllable,
-                        'isTransferable': item.isTransferable
+                        'isTransferable': item.isTransferable,
+                        'amountLimit': item.amountLimit
                     },
                     'amount': amount,
                     'allowUse': storage.allowUse if storage else True
@@ -77,7 +78,8 @@ class WarehouseService:
                         'type': 'G',
                         'detail': item.detail,
                         'isControllable': item.isControllable,
-                        'isTransferable': item.isTransferable
+                        'isTransferable': item.isTransferable,
+                        'amountLimit': item.amountLimit
                     },
                     'amount': amount,
                     'allowUse': storage.allowUse if storage else True
@@ -94,7 +96,8 @@ class WarehouseService:
                         'type': '称号',
                         'detail': item.detail,
                         'isControllable': item.isControllable,
-                        'isTransferable': item.isTransferable
+                        'isTransferable': item.isTransferable,
+                        'amountLimit': item.amountLimit
                     },
                     'amount': amount,
                     'allowUse': storage.allowUse if storage else True
@@ -111,7 +114,8 @@ class WarehouseService:
                         'type': '图纸',
                         'detail': item.detail,
                         'isControllable': item.isControllable,
-                        'isTransferable': item.isTransferable
+                        'isTransferable': item.isTransferable,
+                        'amountLimit': item.amountLimit
                     },
                     'amount': amount,
                     'allowUse': storage.allowUse if storage else True
@@ -128,7 +132,8 @@ class WarehouseService:
                         'type': '能力',
                         'detail': item.detail,
                         'isControllable': item.isControllable,
-                        'isTransferable': item.isTransferable
+                        'isTransferable': item.isTransferable,
+                        'amountLimit': item.amountLimit
                     },
                     'amount': amount,
                     'allowUse': storage.allowUse if storage else True
@@ -145,7 +150,8 @@ class WarehouseService:
                         'type': '道具',
                         'detail': item.detail,
                         'isControllable': item.isControllable,
-                        'isTransferable': item.isTransferable
+                        'isTransferable': item.isTransferable,
+                        'amountLimit': item.amountLimit
                     },
                     'amount': amount,
                     'allowUse': storage.allowUse if storage else True
@@ -170,6 +176,7 @@ class WarehouseService:
                 'sellingPrice': item.sellingPrice,
                 'isTransferable': item.isTransferable,
                 'isControllable': item.isControllable,
+                'amountLimit': item.amountLimit,
                 'detail': item.detail
             },
             'owned': {

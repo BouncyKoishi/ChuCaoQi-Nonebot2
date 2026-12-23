@@ -1,0 +1,81 @@
+# 仓库卡片的展示元数据。
+# 物品的 type / isControllable / amountLimit 等业务属性从数据库读取，不在此处重复。
+# “设施”是卡片展示分组（物品表中没有单独的设施类型），因此在这里约定成员与顺序。
+
+# 默认“!仓库”简要版展示的重点资产；增删/调序只改这个列表（须使用物品表中的正式名称）。
+# “核心工厂”的正式物品名是“核心装配工厂”。
+brief_items:
+  - 草地
+  - 生草机器
+  - 生草工厂
+  - 草精炼厂
+  - 核心装配工厂
+  - 十连券
+
+facility_order:
+  - 除草机
+  - 沼气池
+  - 红茶池
+  - 土壤保护装置
+  - 草压缩基地
+  - 奖券合成机
+  - 奖券印刷机
+  - 肥力贮存仓
+
+# 生产资产 / 道具的展示顺序。未列出的新物品会排在已列物品之后，保持数据库原顺序。
+production_order:
+  - 草地
+  - 生草机器
+  - 生草工厂
+  - 流动生草工厂
+  - 草精炼厂
+  - 高效草精炼指南
+  - 核心装配工厂
+  - 扭秤装置
+
+prop_order:
+  - 金坷垃
+  - 红茶
+  - 侦察凭证
+  - 十连券
+  - 高级十连券
+  - 特级十连券
+  - 天琴十连券
+  - 量子护盾
+  - 骰子碎片
+  - 小礼炮
+
+core_item: 自动化核心
+
+item_styles:
+  草地: [sprout, green]
+  生草机器: [engine, teal]
+  生草工厂: [factory, green]
+  流动生草工厂: [factory, green]
+  核心装配工厂: [hexagon, violet]
+  扭秤装置: [scale, blue]
+  草精炼厂: [flask-conical, teal]
+  沼气池: [cylinder, orange]
+  除草机: [tractor, slate]
+  红茶池: [waves, rose]
+  草压缩基地: [layers, teal]
+  土壤保护装置: [shield, green]
+  奖券印刷机: [printer, orange]
+  奖券合成机: [combine, amber]
+  肥力贮存仓: [database, green]
+  金坷垃: [zap, amber]
+  自动化核心: [orbit, violet]
+  量子护盾: [shield, blue]
+  十连券: [ticket, slate]
+  高级十连券: [ticket, blue]
+  特级十连券: [ticket, violet]
+  天琴十连券: [ticket, amber]
+  红茶: [coffee, rose]
+  侦察凭证: [radar, blue]
+  高效草精炼指南: [book-open, green]
+  骰子碎片: [dices, violet]
+  小礼炮: [party-popper, rose]
+
+fallback_styles:
+  财产: [package, green]
+  default: [package, slate]

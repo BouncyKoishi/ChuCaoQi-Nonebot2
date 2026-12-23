@@ -13,6 +13,7 @@ from typing import Dict
 from datetime import datetime
 
 from reloader import bound_kusa_command as on_command
+from nonebot.log import logger
 from nonebot.params import CommandArg
 from nonebot.adapters import Message, Bot
 
@@ -23,9 +24,16 @@ import core.db.user as user_db
 from utils import convertNumStrToInt, parse_transfer_target_args, parse_qq_arg
 from kusa_base import plugin_config, send_private_msg, send_group_msg
 from core.services import WarehouseService
+from core.services.industrial_service import IndustrialService
 from core.services.warehouse_service import VIP_TITLE_NAMES
 from multi_platform import send_finish, get_current_platform, push_main_group_at
 from platform_context import Ctx
+from renderers.delivery import send_card
+from renderers.warehouse_card import (
+    render_warehouse_brief_card,
+    render_warehouse_detail_card,
+    warehouse_display_name,
+)
 from . import scheduler
 
 
@@ -45,41 +53,6 @@ class KusaEnvelopeInfo:
 
 
 kusa_envelope_dict: Dict[str, KusaEnvelopeInfo] = {}
-
-
-async def get_warehouse_info_str(warehouse_data: dict) -> str:
-    """格式化仓库信息字符串"""
-    user = warehouse_data['user']
-    items = warehouse_data['items']
-
-    output = f"当前拥有草: {user['kusa']:,}\n"
-    if user.get('advKusa'):
-        output += f"当前拥有草之精华: {user['advKusa']:,}\n"
-
-    output += '\n当前财产：\n'
-
-    wealth_items = [item for item in items if item['item']['type'] == '财产']
-    g_items = [item for item in items if item['item']['type'] == 'G']
-
-    for item in wealth_items:
-        output += f"{item['item']['name']} * {item['amount']}, "
-    for item in g_items:
-        output += f"{item['item']['name']} * {item['amount']}, "
-
-    if output.endswith('当前财产：\n'):
-        return ''
-
-    output = output[:-2]
-
-    prop_items = [item for item in items if item['item']['type'] == '道具']
-    if prop_items:
-        output += '\n\n当前道具：\n'
-        for item in prop_items:
-            amount_str = f" * {item['amount']}" if item['amount'] != 1 else ""
-            output += f"{item['item']['name']}{amount_str}, "
-        output = output[:-2]
-
-    return output
 
 
 async def stop_envelope(envelope_id: str):
@@ -123,62 +96,150 @@ async def stop_envelope_timer(duration: int, envelope_id: str):
 
 
 warehouse_cmd = on_command("仓库", priority=5, block=True)
+warehouse_detail_cmd = on_command("仓库详情", priority=5, block=True)
 
-@warehouse_cmd.handle()
-async def handle_warehouse(ctx: Ctx, args: Message = CommandArg()):
-    """处理仓库命令
-    
-    支持格式：
-    - /仓库 - 查看自己的仓库
-    - /仓库 qq=123456 - 通过QQ号查看他人仓库
-    - /仓库 id=227 - 通过用户ID查看他人仓库
-    - 当qq和id同时传入时，以id为准
-    """
+
+def _warehouse_display_title(user: dict) -> str:
+    """称号优先；未设置时沿用信息员等级称号。"""
+    if user.get('title'):
+        return user['title']
+    level = int(user.get('vipLevel') or 0)
+    if 0 <= level < len(VIP_TITLE_NAMES):
+        return VIP_TITLE_NAMES[level]
+    return '用户'
+
+
+def _format_warehouse_fallback(warehouse_data: dict) -> str:
+    """图片渲染失败时使用精简文字版，避免图片指令完全无响应。"""
+    user = warehouse_data['user']
+    items = warehouse_data['items']
+    lines = [f"当前拥有草: {user['kusa']:,}"]
+    if user.get('advKusa'):
+        lines.append(f"当前拥有草之精华: {user['advKusa']:,}")
+
+    assets = [item for item in items if item['item']['type'] in ('财产', 'G')]
+    if assets:
+        lines.extend([
+            '',
+            '当前财产：',
+            ', '.join(f"{item['item']['name']} * {item['amount']}" for item in assets),
+        ])
+
+    props = [item for item in items if item['item']['type'] == '道具']
+    if props:
+        prop_parts = []
+        for item in props:
+            amount_suffix = f" * {item['amount']}" if item['amount'] != 1 else ''
+            prop_parts.append(f"{item['item']['name']}{amount_suffix}")
+        lines.extend(['', '当前道具：', ', '.join(prop_parts)])
+
+    return '\n'.join(lines)
+
+
+async def _get_warehouse_overview(user_id: int):
+    """图片指令所需的数据编排：仓库快照 + 可缺省的日产预估。"""
+    result = await WarehouseService.get_warehouse_info(userId=user_id)
+    daily_production = None
+    if not result.get('error'):
+        try:
+            daily_production = await IndustrialService.calculate_daily_production(userId=user_id)
+        except Exception:
+            logger.exception('[仓库] 计算日产预估失败，卡片将不显示日产信息')
+    return result, daily_production
+
+
+async def _handle_warehouse_card(ctx: Ctx, args: Message, matcher, renderer):
+    """处理仓库图片指令的公共流程；简要版与详情版只在渲染器和匹配器上不同。"""
     user_id = await ctx.get_user_id(auto_create=True)
     stripped_arg = args.extract_plain_text().strip()
-    
     target_qq, target_id = parse_transfer_target_args(stripped_arg)
 
     if target_qq or target_id:
         watcher_id = user_id
         recce_item_amount = await item_db.getItemAmount(watcher_id, '侦察凭证')
         if not recce_item_amount:
-            await send_finish(warehouse_cmd, '你当前不能查看别人的仓库！请到商店购买侦察凭证。')
+            await send_finish(matcher, '你当前不能查看别人的仓库！请到商店购买侦察凭证。')
             return
 
         if target_id:
             target_user = await WarehouseService.get_transfer_target_by_id(target_id)
         else:
             target_user = await WarehouseService.get_transfer_target_by_qq(str(target_qq))
-            
+
         if not target_user:
-            await send_finish(warehouse_cmd, '你想查看的对象并没有生草账户！')
+            await send_finish(matcher, '你想查看的对象并没有生草账户！')
             return
 
-        result = await WarehouseService.get_warehouse_info(userId=target_user.id)
+        result, daily_production = await _get_warehouse_overview(target_user.id)
         user = result['user']
+        display_name = warehouse_display_name(
+            user.get('name'), user.get('qq'), user.get('userId')
+        )
 
         output = '[侦察卫星使用中]\n'
         if user['name']:
             output += f"{user['name']}({user['qq']})的仓库状况如下：\n"
-        else:
+        elif user['qq']:
             output += f"{user['qq']}的仓库状况如下：\n"
-        output += await get_warehouse_info_str(result)
-        await ctx.finish_quoted(warehouse_cmd, output)
+        else:
+            output += f"用户{user['userId']}的仓库状况如下：\n"
+        output += _format_warehouse_fallback(result)
+        contact_text = f"QQ {user['qq']}" if user['qq'] else f"UID {user['userId']}"
         await item_db.changeItemAmount(watcher_id, '侦察凭证', -1)
+        await send_card(
+            ctx,
+            matcher,
+            renderer,
+            fallback_text=output,
+            quoted=False,
+            warehouse_data=result,
+            name=display_name,
+            contact_text=contact_text,
+            title=_warehouse_display_title(user),
+            is_scout=True,
+            daily_production=daily_production,
+        )
     else:
-        result = await WarehouseService.get_warehouse_info(userId=user_id)
+        result, daily_production = await _get_warehouse_overview(user_id)
         user = result['user']
 
         donate_amount = await base_db.getDonateAmount(user_id)
-        output = f'感谢您，生草系统的捐助者!\n' if donate_amount else ''
+        display_title = _warehouse_display_title(user)
+        output = '感谢您，生草系统的捐助者!\n' if donate_amount else ''
         output += f"Lv{user['vipLevel']} " if user['vipLevel'] else ''
-        output += f"{user['title']} " if user['title'] else f"{VIP_TITLE_NAMES[user['vipLevel']]} "
-        user_name = user['name'] if user['name'] else ctx.nickname
+        output += f"{display_title} "
         user_qq = await user_db.getRealQQByUserId(user_id)
+        # 名字栏：昵称 > 绑定QQ > UIDX；不再使用 ctx.nickname 或“未命名”占位。
+        user_name = warehouse_display_name(user.get('name'), user_qq, user_id)
         output += f"{user_name}({user_qq or user_id})\n"
-        output += await get_warehouse_info_str(result)
-        await ctx.finish_quoted(warehouse_cmd, output)
+        output += _format_warehouse_fallback(result)
+        contact_text = f"QQ {user_qq}" if user_qq else f"UID {user_id}"
+        await send_card(
+            ctx,
+            matcher,
+            renderer,
+            fallback_text=output,
+            quoted=False,
+            warehouse_data=result,
+            name=user_name,
+            contact_text=contact_text,
+            title=display_title,
+            is_donor=bool(donate_amount),
+            daily_production=daily_production,
+        )
+
+
+
+@warehouse_cmd.handle()
+async def handle_warehouse(ctx: Ctx, args: Message = CommandArg()):
+    """处理默认的仓库简要卡片指令。"""
+    await _handle_warehouse_card(ctx, args, warehouse_cmd, render_warehouse_brief_card)
+
+
+@warehouse_detail_cmd.handle()
+async def handle_warehouse_detail(ctx: Ctx, args: Message = CommandArg()):
+    """处理仓库完整详情卡片指令。"""
+    await _handle_warehouse_card(ctx, args, warehouse_detail_cmd, render_warehouse_detail_card)
 
 
 ability_cmd = on_command("能力", priority=5, block=True)
