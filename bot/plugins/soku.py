@@ -52,11 +52,17 @@ def _parse_game_address(text: str) -> Optional[Tuple[str, int]]:
 
 @putgame.handle()
 async def handle_putgame(ctx: Ctx, args: Message = CommandArg()):
-    user_id = ctx.platform_user_id
-    if user_id not in _allowed_users:
+    platform_user_id = ctx.platform_user_id
+    # 白名单配置的是真实 QQ 号；官方 QQ 事件的平台用户标识是 openid，需先经身份绑定解析。
+    real_qq = await ctx.get_real_qq()
+    if not real_qq or str(real_qq) not in _allowed_users:
         # 内部指令，非白名单用户静默忽略，只留日志
-        logger.info(f"soku: 非白名单用户 {user_id} 尝试使用 /putgame，已忽略")
+        logger.info(
+            f"soku: 非白名单用户 {real_qq or platform_user_id}"
+            f"（平台标识 {platform_user_id}）尝试使用 /putgame，已忽略"
+        )
         return
+    user_id = str(real_qq)
 
     parsed = _parse_game_address(args.extract_plain_text().strip())
     if parsed is None:
