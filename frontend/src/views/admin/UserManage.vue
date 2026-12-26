@@ -179,7 +179,18 @@
           <span>{{ nameDialog.userName }} (ID: {{ nameDialog.userId }})</span>
         </el-form-item>
         <el-form-item label="新昵称">
-          <el-input v-model="nameDialog.name" placeholder="请输入新昵称" />
+          <!-- 原生 maxlength 按 UTF-16 计数，只作宽松上限；提交时按 Unicode 码点校验。 -->
+          <el-input
+            v-model="nameDialog.name"
+            placeholder="请输入新昵称"
+            :maxlength="USER_NAME_MAX_LENGTH * 2"
+          />
+          <div
+            class="name-length-hint"
+            :class="{ 'is-over-limit': nameDialogNameLength > USER_NAME_MAX_LENGTH }"
+          >
+            {{ nameDialogNameLength }}/{{ USER_NAME_MAX_LENGTH }}
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -553,6 +564,11 @@ import { ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { formatNumber as formatNum } from '@/utils'
+import {
+  getUserNameLength,
+  USER_NAME_MAX_LENGTH,
+  validateUserName
+} from '@/utils/userName'
 
 // ==================== 用户列表 ====================
 const userList = ref<any[]>([])
@@ -730,6 +746,8 @@ const nameDialog = reactive({
   loading: false
 })
 
+const nameDialogNameLength = computed(() => getUserNameLength(nameDialog.name))
+
 const openNameDialog = (row: any) => {
   nameDialog.userId = row.id
   nameDialog.userName = row.name || row.qq || String(row.id)
@@ -738,13 +756,15 @@ const openNameDialog = (row: any) => {
 }
 
 const submitName = async () => {
-  if (!nameDialog.name.trim()) {
-    ElMessage.warning('昵称不能为空')
+  const normalizedName = nameDialog.name.trim()
+  const validationError = validateUserName(normalizedName)
+  if (validationError) {
+    ElMessage.warning(validationError)
     return
   }
   nameDialog.loading = true
   try {
-    await adminApi.updateUserName(nameDialog.userId, nameDialog.name.trim())
+    await adminApi.updateUserName(nameDialog.userId, normalizedName)
     ElMessage.success('昵称已更新')
     nameDialog.visible = false
     fetchUsers()
@@ -1399,5 +1419,18 @@ onMounted(() => {
 .identity-user {
   margin: 0 0 16px;
   color: #303133;
+}
+
+.name-length-hint {
+  width: 100%;
+  margin-top: 2px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.name-length-hint.is-over-limit {
+  color: var(--el-color-danger);
 }
 </style>

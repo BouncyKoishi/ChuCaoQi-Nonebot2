@@ -7,6 +7,7 @@ import sys
 import os
 
 import core.db.kusa_system as baseDB
+from core.services import WarehouseService
 from middleware.session_auth import get_user_id, get_unified_user
 
 router = APIRouter()
@@ -52,7 +53,4 @@ async def update_user_name(request: Request):
     if not name:
         return {"success": False, "error": "名字不能为空"}
     
-    if not await baseDB.changeKusaUserName(userId, name):
-        return {"success": False, "error": "用户不存在"}
-
-    return {"success": True, "message": "名字更新成功", "name": name}
+    return await WarehouseService.change_name(userId=userId, name=name)

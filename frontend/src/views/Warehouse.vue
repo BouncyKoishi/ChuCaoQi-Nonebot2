@@ -173,7 +173,18 @@
     <el-dialog v-model="renameDialogVisible" title="改名" width="400px">
       <el-form :model="renameForm" label-width="80px" @submit.prevent="handleRename">
         <el-form-item label="新名字">
-          <el-input v-model="renameForm.name" placeholder="请输入新名字" maxlength="20" show-word-limit />
+          <!-- 原生 maxlength 按 UTF-16 计数，只作宽松上限；提交时按 Unicode 码点校验。 -->
+          <el-input
+            v-model="renameForm.name"
+            placeholder="请输入新名字"
+            :maxlength="USER_NAME_MAX_LENGTH * 2"
+          />
+          <div
+            class="name-length-hint"
+            :class="{ 'is-over-limit': renameNameLength > USER_NAME_MAX_LENGTH }"
+          >
+            {{ renameNameLength }}/{{ USER_NAME_MAX_LENGTH }}
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -317,6 +328,11 @@ import { Refresh, Star, Tickets } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { formatNumber } from '@/utils'
+import {
+  getUserNameLength,
+  USER_NAME_MAX_LENGTH,
+  validateUserName
+} from '@/utils/userName'
 
 const warehouseInfo = ref<WarehouseInfo | null>(null)
 const loading = ref(false)
@@ -326,6 +342,7 @@ const titleDialogVisible = ref(false)
 const renameDialogVisible = ref(false)
 const renaming = ref(false)
 const renameForm = ref({ name: '' })
+const renameNameLength = computed(() => getUserNameLength(renameForm.value.name))
 const availableTitles = ref<string[]>([])
 
 const transferDialogVisible = ref(false)
@@ -449,18 +466,22 @@ const showRenameDialog = () => {
 }
 
 const handleRename = async () => {
-  if (!renameForm.value.name.trim()) {
-    ElMessage.warning('请输入名字')
+  const normalizedName = renameForm.value.name.trim()
+  const validationError = validateUserName(normalizedName)
+  if (validationError) {
+    ElMessage.warning(validationError)
     return
   }
   
   renaming.value = true
   try {
-    await warehouseApi.updateName(renameForm.value.name)
+    const result = await warehouseApi.updateName(normalizedName)
+    const savedName = result?.name || normalizedName
     ElMessage.success('改名成功')
     if (warehouseInfo.value) {
-      warehouseInfo.value.user.name = renameForm.value.name
+      warehouseInfo.value.user.name = savedName
     }
+    renameForm.value.name = savedName
     renameDialogVisible.value = false
   } catch (error: any) {
     ElMessage.error(error.message || '改名失败')
@@ -700,6 +721,19 @@ onMounted(() => {
   font-size: 12px;
   color: #666;
   line-height: 1.4;
+}
+
+.name-length-hint {
+  width: 100%;
+  margin-top: 2px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.name-length-hint.is-over-limit {
+  color: var(--el-color-danger);
 }
 
 .total-label {

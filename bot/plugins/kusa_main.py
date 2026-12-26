@@ -292,14 +292,11 @@ async def handle_change_name(ctx: Ctx, args: Message = CommandArg()):
     stripped_arg = args.extract_plain_text().strip()
 
     if stripped_arg:
-        if len(stripped_arg) <= 25:
-            result = await WarehouseService.change_name(userId=user_id, name=stripped_arg)
-            if result['success']:
-                await send_finish(change_name_cmd, result['message'])
-            else:
-                await send_finish(change_name_cmd, '改名失败')
+        result = await WarehouseService.change_name(userId=user_id, name=stripped_arg)
+        if result['success']:
+            await send_finish(change_name_cmd, result['message'])
         else:
-            await send_finish(change_name_cmd, '名字太长了^ ^')
+            await send_finish(change_name_cmd, result.get('message') or '改名失败')
 
 
 title_cmd = on_command("称号", priority=5, block=True)

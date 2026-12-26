@@ -9,6 +9,7 @@ from nonebot.adapters import Message
 from kusa_base import is_super_admin, parse_user_identifier
 from functools import wraps
 from core.services import WarehouseService, StatisticService, admin_service
+from core.services.warehouse_service import USER_NAME_MAX_LENGTH
 from multi_platform import send_finish
 from platform_context import Ctx
 
@@ -48,7 +49,7 @@ async def handle_admin_help(ctx: Ctx):
     outputStr += "TITLE_LIST 系统称号列表\n"
     outputStr += "GIVE_TITLE [userId] [称号] 给予称号\n"
     outputStr += "SET_DONATION [userId] [金额] (qq/ifd/wx/other) 设置捐赠金额\n"
-    outputStr += "SET_NAME [userId] (名字) 设置名称（默认从昵称取）"
+    outputStr += f"SET_NAME [userId] (名字) 设置名称（最多{USER_NAME_MAX_LENGTH}个字，不传名字则保留当前名称）"
     await send_finish(admin_help_cmd, outputStr)
 
 
@@ -352,7 +353,7 @@ set_name_cmd = on_command('SET_NAME', priority=5, block=True)
 @permissionCheck(onlyAdmin=True)
 async def handle_set_name(ctx: Ctx, args: Message = CommandArg()):
     stripped_arg = args.extract_plain_text().strip()
-    userId_str, name = stripped_arg.split(" ") if " " in stripped_arg else (stripped_arg, None)
+    userId_str, name = stripped_arg.split(" ", 1) if " " in stripped_arg else (stripped_arg, None)
 
     userId = await parse_user_identifier(userId_str)
     if not userId:
@@ -370,6 +371,6 @@ async def handle_set_name(ctx: Ctx, args: Message = CommandArg()):
 
     result = await WarehouseService.change_name(userId, name)
     if result.get('success'):
-        await send_finish(set_name_cmd, f'成功修改用户{userId}的名字为{name}')
+        await send_finish(set_name_cmd, f'成功修改用户{userId}的名字为{result["name"]}')
     else:
-        await send_finish(set_name_cmd, '修改失败')
+        await send_finish(set_name_cmd, result.get('message') or '修改失败')

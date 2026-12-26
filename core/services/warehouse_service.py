@@ -22,6 +22,9 @@ VIP_TITLE_NAMES = [
     '???', '???', '???', '???'
 ]
 
+# 用户显示名上限。按 Unicode 码点计数，与前端 Array.from(name).length 保持一致。
+USER_NAME_MAX_LENGTH = 18
+
 
 class WarehouseService:
     """仓库服务类"""
@@ -372,11 +375,24 @@ class WarehouseService:
 
     @staticmethod
     async def change_name(userId: int, name: str) -> Dict[str, Any]:
-        """改名"""
-        success = await baseDB.changeKusaUserName(userId, name)
+        """改名：去除首尾空白后，最多 18 个 Unicode 码点。"""
+        if not isinstance(name, str):
+            return {'success': False, 'error': 'INVALID_NAME', 'message': '名字必须是文本'}
+
+        normalized_name = name.strip()
+        if not normalized_name:
+            return {'success': False, 'error': 'EMPTY_NAME', 'message': '名字不能为空'}
+        if len(normalized_name) > USER_NAME_MAX_LENGTH:
+            return {
+                'success': False,
+                'error': 'NAME_TOO_LONG',
+                'message': f'名字最多{USER_NAME_MAX_LENGTH}个字'
+            }
+
+        success = await baseDB.changeKusaUserName(userId, normalized_name)
         if success:
-            return {'success': True, 'message': f'名字已改为{name}'}
-        return {'success': False, 'error': 'FAILED'}
+            return {'success': True, 'message': f'名字已改为{normalized_name}', 'name': normalized_name}
+        return {'success': False, 'error': 'FAILED', 'message': '改名失败'}
     
     @staticmethod
     async def change_title(userId: int, title: str = None) -> Dict[str, Any]:

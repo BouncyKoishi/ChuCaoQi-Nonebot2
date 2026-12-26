@@ -1,3 +1,5 @@
+import { USER_NAME_MAX_LENGTH } from '@/utils/userName'
+
 export interface CommandTag {
   text: string
   type?: '' | 'success' | 'warning' | 'danger' | 'info'
@@ -141,7 +143,7 @@ export const commands: Command[] = [
   {
     name: '改名',
     params: '新名字',
-    description: '修改自己的显示名称，最长25个字符。',
+    description: `修改自己的显示名称，最长${USER_NAME_MAX_LENGTH}个字符（按 Unicode 码点计算，首尾空格不计）。`,
     category: '生草系统',
     subcategory: '仓库与能力'
   },
