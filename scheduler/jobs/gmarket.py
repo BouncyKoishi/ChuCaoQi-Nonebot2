@@ -2,10 +2,11 @@
 A5 G值波动 / A6 G周期重置
 
 - A5：生成新 G 值入库。G市图不在 scheduler 生成——bot 侧 G线图命令按需现算
-- A6：重置日 23:45 全用户 G 兑换 + 新周期开启；23:50 发周期总结（含收盘价图）
+- A6：重置日 23:45 单事务结算持有 G 或扭秤装置的活跃用户并开启新周期；23:50 发周期总结（含收盘价图）
   群通知经 notifier 推 bot 转发（send_group 动作）
 """
 
+import asyncio
 import base64
 import io
 import logging
@@ -13,14 +14,29 @@ import logging
 import matplotlib
 matplotlib.use('Agg')
 from matplotlib import pyplot as plt
+from tortoise.exceptions import OperationalError
 
 import core.db.g_value as g_value_db
-import core.db.kusa_system as base_db
 from core.config import plugin_config
 from core.services import GMarketService
 from scheduler import notifier
 
 logger = logging.getLogger("scheduler.jobs.gmarket")
+
+RESET_MAX_ATTEMPTS = 3
+RESET_RETRY_DELAY_SECONDS = 0.5
+
+
+async def _notify_g_reset_failure_to_log_group():
+    """技术性失败提示只发日志群，主群保持安静。"""
+    log_group = plugin_config.get('group', {}).get('log')
+    try:
+        await notifier.notify_group(
+            log_group,
+            'G周期重置失败：整笔事务已回滚，本次未推进新周期，请检查调度日志。'
+        )
+    except Exception:
+        logger.exception('G周期重置失败提示发送到日志群失败')
 
 
 async def g_change():
@@ -48,62 +64,61 @@ async def g_change():
 
 
 async def g_reset():
-    """G周期重置（重置日 23:45）：全用户 G 自动兑换草、扭秤装置运作、开启新周期
+    """G周期重置（重置日 23:45）：单事务结算活跃用户并开启新周期。
 
-    按用户事务：单用户失败不影响其余用户。
+    只处理持有正数 G 或扭秤装置的用户；结算、发流水、扭秤创造与写入新周期共用
+    一个事务，任何异常都会整笔回滚，随后仅在本进程内重试整个事务。不会留下
+    “部分用户已结算、新周期未开启”的中间状态。
     """
     if not GMarketService.reset_date_check():
         return
 
-    from tortoise.transactions import in_transaction
-
-    all_users = await base_db.getAllKusaUser()
     g_values = await g_value_db.getLatestGValues()
+    if not g_values:
+        logger.error('G周期重置失败：没有G值记录')
+        return
 
-    success_count = 0
-    failed_count = 0
+    if GMarketService.is_g_cycle_opened_today(g_values):
+        logger.info('今日已开启新G周期，跳过重复重置')
+        return
 
-    for user in all_users:
+    actions = None
+    for attempt in range(1, RESET_MAX_ATTEMPTS + 1):
         try:
-            async with in_transaction():
-                all_kusa_from_g = await GMarketService.sell_all_g(user.user_id, g_values)
-                creator_result = await GMarketService.process_g_creator(user.user_id)
-            success_count += 1
-            if all_kusa_from_g > 0:
-                logger.info(f'用户{user.user_id}的G已经兑换为{all_kusa_from_g}草')
-            if creator_result['success']:
-                logger.info(f"用户{user.user_id}的扭秤装置已运作，创造了{creator_result['amount']}个{creator_result['area']}G")
-        except Exception:
-            failed_count += 1
-            logger.exception('用户%s的G周期重置失败', user.user_id)
+            actions = await GMarketService.reset_g_cycle_atomic(g_values)
+            break
+        except Exception as error:
+            error_text = str(error).lower()
+            retryable = isinstance(error, OperationalError) and (
+                'locked' in error_text or 'busy' in error_text
+            )
+            if not retryable or attempt >= RESET_MAX_ATTEMPTS:
+                logger.exception('G周期重置失败，整笔事务已回滚，本次未推进新周期')
+                await _notify_g_reset_failure_to_log_group()
+                raise
+            logger.warning(
+                'G周期重置遇到数据库写锁，整笔事务已回滚，将进行第%d次内存重试：%s',
+                attempt + 1, error
+            )
+            await asyncio.sleep(RESET_RETRY_DELAY_SECONDS)
 
-    if failed_count == 0:
-        new_cycle_values = GMarketService.get_new_cycle_values()
-        await g_value_db.addNewGValue(
-            g_values.cycle + 1, 1,
-            new_cycle_values['east'], new_cycle_values['south'], new_cycle_values['north'],
-            new_cycle_values['zhuhai'], new_cycle_values['shenzhen']
-        )
+    success_count = len(actions)
+    for action in actions:
+        userId = action['userId']
+        if action['grassFromG'] > 0:
+            logger.info(f'用户{userId}的G已经兑换为{action["grassFromG"]}草')
+        creator_result = action['creator']
+        if creator_result.get('success'):
+            logger.info(
+                f"用户{userId}的扭秤装置已运作，创造了{creator_result['amount']}个{creator_result['area']}G"
+            )
 
     main_group = plugin_config.get('group', {}).get('main')
-    if failed_count == 0:
-        main_message = '新的G周期开始了！上个周期的G已经自动兑换为草。'
-    elif success_count == 0:
-        main_message = 'G周期重置失败，请联系管理员。'
-    else:
-        main_message = 'G周期重置部分失败，请联系管理员。'
+    main_message = '新的G周期开始了！上个周期的G已经自动兑换为草。'
     await notifier.notify_group(main_group, main_message)
 
-    if failed_count == 0:
-        status = '完成'
-    elif success_count == 0:
-        status = '失败'
-    else:
-        status = '部分失败'
     log_group = plugin_config.get('group', {}).get('log')
-    log_message = f'G周期重置{status}：成功{success_count}人，失败{failed_count}人'
-    if failed_count:
-        log_message += '，请检查调度日志；本次未推进新周期'
+    log_message = f'G周期重置完成：已结算活跃账号{success_count}人（仅处理持有G或扭秤装置的账号），其余账号已跳过。'
     await notifier.notify_group(log_group, log_message)
 
 

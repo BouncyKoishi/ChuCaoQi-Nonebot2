@@ -6,7 +6,7 @@ G市服务模块
 
 import math
 import random
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 from datetime import datetime
 from tortoise.transactions import in_transaction
 
@@ -421,6 +421,49 @@ class GMarketService:
                     )
 
             return all_kusa
+
+    @staticmethod
+    def is_g_cycle_opened_today(g_values, now=None) -> bool:
+        """当轮重置是否已经开过新周期（同一天重复调用时的幂等保护）。"""
+        if not g_values or g_values.turn != 1:
+            return False
+        created = g_values.createTime
+        if isinstance(created, str):
+            try:
+                created = datetime.fromisoformat(created)
+            except ValueError:
+                return False
+        if created is None:
+            return False
+        return created.date() == (now or datetime.now()).date()
+
+    @staticmethod
+    async def reset_g_cycle_atomic(g_values) -> List[Dict[str, Any]]:
+        """在单个事务内结算旧周期的活跃用户并开启新周期。
+
+        活跃候选只包含：持有任意校区正数 G 的用户，或持有扭秤装置的用户。
+        新增 GValue、旧 G 兑换成草、相关流水、扭秤创造新 G 任一失败都会整笔回滚，
+        因此可以安全地从内存重试整个函数，不会出现部分用户已结算的中间状态。
+        """
+        new_cycle_values = GMarketService.get_new_cycle_values()
+        actions = []
+        async with in_transaction():
+            # 先写新周期记录，让 SQLite 尽早取得写锁；若后面失败会随整笔事务一起回滚。
+            await gValueDB.addNewGValue(
+                g_values.cycle + 1, 1,
+                new_cycle_values['east'], new_cycle_values['south'], new_cycle_values['north'],
+                new_cycle_values['zhuhai'], new_cycle_values['shenzhen']
+            )
+            active_user_ids = await itemDB.getActiveGResetUserIds()
+            for userId in active_user_ids:
+                all_kusa_from_g = await GMarketService.sell_all_g(userId, g_values)
+                creator_result = await GMarketService.process_g_creator(userId)
+                actions.append({
+                    'userId': userId,
+                    'grassFromG': all_kusa_from_g,
+                    'creator': creator_result,
+                })
+        return actions
 
     @staticmethod
     async def get_trade_summary(userId: int) -> Dict[str, Any]:

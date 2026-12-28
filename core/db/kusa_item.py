@@ -1,6 +1,6 @@
 import pytz
 import datetime
-from .models import KusaItemList, KusaItemStorage
+from .models import KusaBase, KusaItemList, KusaItemStorage
 from tortoise.expressions import F
 from . import user as user_db
 from core.utils import romanNumToInt
@@ -187,6 +187,22 @@ async def cleanAllG(userId):
         gStorage = await KusaItemStorage.filter(user_id=userId, item=item).first()
         if gStorage:
             await gStorage.delete()
+
+
+async def getActiveGResetUserIds():
+    """G 周期重置的活跃候选：持有正数 G，或持有扭秤装置（允许使用状态不参与判定）。"""
+    g_items = await getItemsByType('G')
+    item_names = [item.name for item in g_items] + ['扭秤装置']
+    rows = await KusaItemStorage.filter(item_id__in=item_names, amount__gt=0).values_list(
+        'user_id', flat=True
+    )
+    candidate_ids = {user_id for user_id in rows if user_id is not None}
+    if not candidate_ids:
+        return []
+    existing_ids = set(await KusaBase.filter(user_id__in=candidate_ids).values_list(
+        'user_id', flat=True
+    ))
+    return sorted(candidate_ids & existing_ids)
 
 
 async def batchGetItemStorage(userIdList, itemNames):
