@@ -24,6 +24,7 @@ from renderers.kit import (
     fit_rich_text as _fit_rich_text,
     fit_text as _fit_text,
     font as _font,
+    has_visible_text as _has_visible_text,
     measure_text as _measure_text,
     px as _px,
     rgb,
@@ -160,7 +161,7 @@ def warehouse_display_name(
 ) -> str:
     """Name if present, else bare QQ, else ``UIDX`` with no space or placeholder."""
     cleaned = str(name).strip() if name is not None else ""
-    if cleaned:
+    if cleaned and _has_visible_text(cleaned):
         return cleaned
     qq_text = str(qq).strip() if qq is not None else ""
     if qq_text:
@@ -824,7 +825,7 @@ def _brief_header(
         name_right = left - _px(BRIEF_HEADER.badge_name_gap)
 
     display_name = (name or "").replace("\n", " ").strip()
-    if not display_name:
+    if not _has_visible_text(display_name):
         display_name = _warehouse_name_from_contact(contact_text).replace("\n", " ")
     available_px = max(_px(80), min(name_right - name_x, _px(BRIEF_HEADER.name_max_width)))
     display_name, name_size_px = _fit_rich_text(
@@ -1378,7 +1379,7 @@ def _detail_header(
         name_right = left - _px(DETAIL_HEADER.badge_name_gap)
 
     display_name = (name or "").replace("\n", " ").strip()
-    if not display_name:
+    if not _has_visible_text(display_name):
         display_name = _warehouse_name_from_contact(contact_text).replace("\n", " ")
     display_name, name_size_px = _fit_rich_text(
         draw, display_name, "bold", DETAIL_HEADER.name_font_size, DETAIL_HEADER.name_min_size,

@@ -19,13 +19,12 @@ from core.config import RESOURCE_DIR
 
 SCALE = 2
 FONT_DIR = Path(RESOURCE_DIR) / "font"
-EMOJI_FONT_PATH = Path(RESOURCE_DIR) / "renderers" / "common" / "fonts" / "NotoEmoji-Variable.ttf"
-
-_FONT_FILES = {
-    "black": (r"C:\Windows\Fonts\msyhbd.ttc", r"C:\Windows\Fonts\simhei.ttf"),
-    "bold": (r"C:\Windows\Fonts\msyhbd.ttc", r"C:\Windows\Fonts\simhei.ttf"),
-    "medium": (r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\simsun.ttc"),
-}
+TEXT_FONT_DIR = Path(RESOURCE_DIR) / "renderers" / "common" / "fonts"
+EMOJI_FONT_PATH = TEXT_FONT_DIR / "NotoEmoji-Variable.ttf"
+TEXT_FALLBACK_FONT_PATHS = (
+    TEXT_FONT_DIR / "FreeSerif.ttf",
+    TEXT_FONT_DIR / "NotoSansCanadianAboriginal-VF.ttf",
+)
 _PROJECT_FONT_FILES = {
     "black": "HarmonyOS_Sans_SC_Black.ttf",
     "bold": "HarmonyOS_Sans_SC_Bold.ttf",
@@ -47,10 +46,7 @@ def _font_path(weight: str) -> str:
     project_font = FONT_DIR / _PROJECT_FONT_FILES[weight]
     if project_font.is_file():
         return str(project_font)
-    for candidate in _FONT_FILES[weight]:
-        if Path(candidate).is_file():
-            return candidate
-    raise RuntimeError(f"卡片渲染缺少可用字体：{_PROJECT_FONT_FILES[weight]}")
+    raise RuntimeError(f"卡片渲染缺少项目字体：{project_font}")
 
 
 @lru_cache(maxsize=128)
@@ -66,6 +62,15 @@ def _emoji_font(size_px: int) -> ImageFont.FreeTypeFont:
     except Exception:
         pass
     return emoji_font
+
+
+@lru_cache(maxsize=32)
+def _text_fallback_fonts(size_px: int) -> Tuple[Tuple[str, ImageFont.FreeTypeFont], ...]:
+    return tuple(
+        (str(path), ImageFont.truetype(str(path), size_px))
+        for path in TEXT_FALLBACK_FONT_PATHS
+        if path.is_file()
+    )
 
 
 @lru_cache(maxsize=12)
@@ -123,6 +128,35 @@ def _cluster_base(cluster: str) -> int:
     return ord(cluster[0])
 
 
+_INVISIBLE_CATEGORIES = frozenset(("Cc", "Cf", "Cs", "Cn", "Zl", "Zp"))
+_INVISIBLE_CODEPOINTS = frozenset((
+    0x034F,  # combining grapheme joiner
+    0x115F, 0x1160, 0x3164, 0xFFA0,  # Hangul fillers
+))
+
+
+def _is_invisible_cluster(cluster: str) -> bool:
+    """Format controls, unassigned code points, and blank fillers carry no glyph."""
+    for char in cluster:
+        codepoint = ord(char)
+        if unicodedata.category(char) in _INVISIBLE_CATEGORIES:
+            continue
+        if codepoint in _INVISIBLE_CODEPOINTS:
+            continue
+        if 0xFE00 <= codepoint <= 0xFE0F or 0xE0100 <= codepoint <= 0xE01EF:
+            continue
+        return False
+    return True
+
+
+def has_visible_text(text: str) -> bool:
+    """Whether text contains anything other than whitespace/invisible controls."""
+    return any(
+        not cluster.isspace() and not _is_invisible_cluster(cluster)
+        for cluster in _graphemes(text or "")
+    )
+
+
 def _emoji_available() -> bool:
     return EMOJI_FONT_PATH.is_file()
 
@@ -148,23 +182,39 @@ def _uses_emoji_font(cluster: str, weight: str) -> bool:
 
 @lru_cache(maxsize=512)
 def text_runs(text: str, weight: str, size_px: int) -> Tuple[Tuple[str, ImageFont.FreeTypeFont], ...]:
-    """Return drawable runs, falling back to Noto Emoji for unsupported glyphs."""
+    """Split text into font runs using bundled primary, symbol, and emoji fonts.
+
+    Invisible format controls are omitted. Unsupported visible characters use
+    the shared math/symbol fallbacks before the final placeholder substitution.
+    """
     primary_font = font(weight, size_px)
     primary_path = _font_path(weight)
     emoji_size = _emoji_size(size_px)
+    fallback_fonts = _text_fallback_fonts(size_px)
     runs: List[Tuple[str, ImageFont.FreeTypeFont]] = []
     for cluster in _graphemes(text):
-        use_emoji = _uses_emoji_font(cluster, weight)
+        if _is_invisible_cluster(cluster):
+            continue
         piece = cluster
-        if use_emoji:
+        if _uses_emoji_font(cluster, weight):
             run_font = _emoji_font(emoji_size)
+        elif _supports(primary_path, _cluster_base(cluster)):
+            run_font = primary_font
         else:
-            if not _supports(primary_path, _cluster_base(cluster)):
+            run_font = next(
+                (
+                    candidate_font
+                    for path, candidate_font in fallback_fonts
+                    if _supports(path, _cluster_base(cluster))
+                ),
+                None,
+            )
+            if run_font is None:
                 for replacement in ("◆", "★", "•", "?"):
                     if _supports(primary_path, ord(replacement)):
                         piece = replacement
                         break
-            run_font = primary_font
+                run_font = primary_font
         if runs and runs[-1][1] is run_font:
             runs[-1] = (runs[-1][0] + piece, run_font)
         else:
