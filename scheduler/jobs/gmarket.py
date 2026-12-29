@@ -2,7 +2,7 @@
 A5 G值波动 / A6 G周期重置
 
 - A5：生成新 G 值入库。G市图不在 scheduler 生成——bot 侧 G线图命令按需现算
-- A6：重置日 23:45 单事务结算持有 G 或扭秤装置的活跃用户并开启新周期；23:50 发周期总结（含收盘价图）
+- A6：重置日 23:45 单事务结算持有 G 或扭秤装置的活跃用户并开启新周期；23:46 发周期总结（含收盘价图）
   群通知经 notifier 推 bot 转发（send_group 动作）
 """
 
@@ -151,7 +151,7 @@ def _create_g_pic_all(g_values_col_map) -> bytes:
 
 
 async def g_reset_summary():
-    """G周期重置总结（重置日 23:50）：G神盈亏 + 收盘价 + 上周期G线图"""
+    """G周期重置总结（重置日 23:46）：G神盈亏 + 收盘价 + 上周期G线图"""
     if not GMarketService.reset_date_check():
         return
 
@@ -207,6 +207,6 @@ def register(scheduler):
     )
     scheduler.add_job(
         g_reset_summary, 'cron',
-        hour='23', minute='50', misfire_grace_time=None,
+        hour='23', minute='46', misfire_grace_time=None,
         id='gmarket_g_reset_summary', name='A6 G周期重置总结',
     )

@@ -7,7 +7,7 @@ G市服务模块
 import math
 import random
 from typing import Dict, Any, List, Optional
-from datetime import datetime
+from datetime import datetime, time as dt_time
 from tortoise.transactions import in_transaction
 
 
@@ -32,6 +32,10 @@ class GMarketService:
     START_VALUE_MAP = {'东': 9.8, '南': 9.8, '北': 6.67, '珠': 32.0, '深': 120.0}
 
     AREA_DISPLAY_MAP = {'东': '东', '南': '南', '北': '北', '珠': '珠海', '深': '深圳'}
+
+    # 重置日 G 市交易关闭窗口与周期统计边界（收盘数据归属按 23:45 切分）。
+    G_CYCLE_RESET_TIME = dt_time(23, 45)
+    G_CYCLE_TRADING_RESUME_TIME = dt_time(23, 46)
 
     @staticmethod
     def area_translate_value(area_name: str) -> str:
@@ -88,10 +92,11 @@ class GMarketService:
         }
 
     @staticmethod
-    async def check_trading_time() -> bool:
-        """检查是否为交易时间"""
-        g_values = await gValueDB.getLatestGValues()
-        if g_values and g_values.turn == 1 and datetime.now().minute < 50:
+    async def check_trading_time(now: Optional[datetime] = None) -> bool:
+        """检查是否为交易时间：重置日 23:45～23:46 暂停 G 市操作。"""
+        now = now or datetime.now()
+        if (GMarketService.reset_date_check(now)
+                and GMarketService.G_CYCLE_RESET_TIME <= now.time() < GMarketService.G_CYCLE_TRADING_RESUME_TIME):
             return False
         return True
 
@@ -109,6 +114,8 @@ class GMarketService:
         Returns:
             {'success': True/False, 'message': '操作结果', 'trades': [...]}
         """
+        if not await GMarketService.check_trading_time():
+            return {'success': False, 'message': '当前是结算时间，无法进行G交易^ ^'}
         if not area_ratios:
             return {'success': False, 'message': '参数不正确^ ^'}
 
@@ -205,6 +212,8 @@ class GMarketService:
         Returns:
             {'success': True/False, 'message': '操作结果'}
         """
+        if not await GMarketService.check_trading_time():
+            return {'success': False, 'message': '当前是结算时间，无法进行G交易^ ^'}
         g_values = await gValueDB.getLatestGValues()
         if not g_values:
             return {'success': False, 'message': 'G市数据异常'}
@@ -246,6 +255,8 @@ class GMarketService:
         Returns:
             {'success': True/False, 'message': '操作结果', 'sell_all': True/False, 'total_kusa': 获得草数量, 'trades': [...]}
         """
+        if not await GMarketService.check_trading_time():
+            return {'success': False, 'message': '当前是结算时间，无法进行G交易^ ^'}
         g_values = await gValueDB.getLatestGValues()
         if not g_values:
             return {'success': False, 'message': 'G市数据异常'}
@@ -349,6 +360,8 @@ class GMarketService:
         Returns:
             {'success': True/False, 'message': '操作结果'}
         """
+        if not await GMarketService.check_trading_time():
+            return {'success': False, 'message': '当前是结算时间，无法进行G交易^ ^'}
         g_values = await gValueDB.getLatestGValues()
         if not g_values:
             return {'success': False, 'message': 'G市数据异常'}
@@ -616,11 +629,15 @@ class GMarketService:
         }
 
     @staticmethod
-    def get_g_cycle_start_ts(g_values) -> float:
-        """获取G周期开始时间戳"""
-        g_start_ts = datetime.now().timestamp() - 1800 * (g_values.turn + 10)
+    def get_g_cycle_start_ts(g_values, now: Optional[datetime] = None) -> float:
+        """获取G周期开始时间戳（按重置日 23:45 切分交易归属）。"""
+        now = now or datetime.now()
+        g_start_ts = now.timestamp() - 1800 * (g_values.turn + 10)
         g_start_datetime = datetime.fromtimestamp(g_start_ts)
-        g_start_ts = datetime(g_start_datetime.year, g_start_datetime.month, g_start_datetime.day, 23, 50).timestamp()
+        g_start_ts = datetime(
+            g_start_datetime.year, g_start_datetime.month, g_start_datetime.day,
+            GMarketService.G_CYCLE_RESET_TIME.hour, GMarketService.G_CYCLE_RESET_TIME.minute
+        ).timestamp()
         return g_start_ts
 
     @staticmethod
@@ -632,10 +649,10 @@ class GMarketService:
         return f'{campus_name}校区：{current_value:.3f}({p_change_sign}{percentage_change:.2f}%)\n'
 
     @staticmethod
-    def reset_date_check() -> bool:
+    def reset_date_check(now: Optional[datetime] = None) -> bool:
         """检查是否是重置日期"""
         reset_date = datetime(2024, 11, 1)
-        delta = datetime.now() - reset_date
+        delta = (now or datetime.now()) - reset_date
         return delta.days % 3 == 0
 
     @staticmethod

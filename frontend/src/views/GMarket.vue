@@ -724,10 +724,27 @@ const confirmPopupTrade = async () => {
 // ==================== 生命周期 ====================
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null
+let tradingStatusTimer: ReturnType<typeof setInterval> | null = null
+
+// 每 10 秒轻量检查交易开关：跨过 23:45/23:46 边界时自动刷新并启用/禁用操作。
+const refreshTradingStatus = async () => {
+  try {
+    const latest = await gMarketApi.getGValue()
+    const wasTrading = gValue.value?.isTradingTime
+    if (wasTrading !== latest.isTradingTime) {
+      await refreshGValue()
+    } else {
+      gValue.value = latest
+    }
+  } catch {
+    // 静默失败，等待下一轮状态刷新
+  }
+}
 
 onMounted(() => {
   refreshGValue()
   refreshTimer = setInterval(refreshGValue, 30 * 60 * 1000)
+  tradingStatusTimer = setInterval(refreshTradingStatus, 10 * 1000)
   window.addEventListener('resize', () => {
     chartInstance?.resize()
   })
@@ -737,6 +754,10 @@ onUnmounted(() => {
   if (refreshTimer) {
     clearInterval(refreshTimer)
     refreshTimer = null
+  }
+  if (tradingStatusTimer) {
+    clearInterval(tradingStatusTimer)
+    tradingStatusTimer = null
   }
   chartInstance?.dispose()
 })
