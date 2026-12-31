@@ -33,7 +33,7 @@ class GMarketService:
 
     AREA_DISPLAY_MAP = {'东': '东', '南': '南', '北': '北', '珠': '珠海', '深': '深圳'}
 
-    # 重置日 G 市交易关闭窗口与周期统计边界（收盘数据归属按 23:45 切分）。
+    # 重置日 G 市交易 23:45～23:46 关闭；交易记录按恢复交易时间 23:46 切分周期。
     G_CYCLE_RESET_TIME = dt_time(23, 45)
     G_CYCLE_TRADING_RESUME_TIME = dt_time(23, 46)
 
@@ -630,13 +630,14 @@ class GMarketService:
 
     @staticmethod
     def get_g_cycle_start_ts(g_values, now: Optional[datetime] = None) -> float:
-        """获取G周期开始时间戳（按重置日 23:45 切分交易归属）。"""
+        """获取G周期开始时间戳（按交易恢复时间 23:46 切分交易归属）。"""
         now = now or datetime.now()
         g_start_ts = now.timestamp() - 1800 * (g_values.turn + 10)
         g_start_datetime = datetime.fromtimestamp(g_start_ts)
         g_start_ts = datetime(
             g_start_datetime.year, g_start_datetime.month, g_start_datetime.day,
-            GMarketService.G_CYCLE_RESET_TIME.hour, GMarketService.G_CYCLE_RESET_TIME.minute
+            GMarketService.G_CYCLE_TRADING_RESUME_TIME.hour,
+            GMarketService.G_CYCLE_TRADING_RESUME_TIME.minute
         ).timestamp()
         return g_start_ts
 

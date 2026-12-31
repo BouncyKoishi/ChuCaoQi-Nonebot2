@@ -244,7 +244,7 @@ async def removeDonateRecord(recordId):
 # ===== TradeRecord 相关操作 =====
 
 async def getTradeRecord(userId=None, tradeType=None, gainItemName=None, costItemName=None, startTime=None, endTime=None):
-    """获取交易记录"""
+    """获取交易记录；传入时间范围时按左闭右开区间 [startTime, endTime) 过滤。"""
     query = TradeRecord.all()
     if userId:
         query = query.filter(user_id=userId)
@@ -255,7 +255,7 @@ async def getTradeRecord(userId=None, tradeType=None, gainItemName=None, costIte
     if costItemName:
         query = query.filter(costItemName=costItemName)
     if startTime:
-        query = query.filter(timestamp__gt=startTime)
+        query = query.filter(timestamp__gte=startTime)
     if endTime:
         query = query.filter(timestamp__lt=endTime)
     return await query.order_by('timestamp').all()
